@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- TODO(havas): hand-vectorized from havas_logo.jpg; replace with official SVG -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 614" width="500" height="614" role="img" aria-label="HAVAS">
+  <rect x="0" y="0" width="500" height="614" rx="34" fill="#FBDF00"/>
+  <rect x="17" y="18" width="466" height="578" rx="26" fill="#E46022"/>
+  <rect x="31" y="32" width="438" height="550" rx="20" fill="#356B2D"/>
+  <polygon points="127,51 223,67 166,377 70,360" fill="#FBDF00"/>
+  <polygon points="328,89 424,107 366,416 270,398" fill="#FBDF00"/>
+  <polygon points="204,177 316,197 296,274 186,253" fill="#FBDF00"/>
+  <rect x="42.500" y="433.500" width="415" height="119" rx="5" fill="#356B2D" stroke="#FBDF00" stroke-width="3"/>
+  <text x="250" y="535" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-size="104" textLength="378" lengthAdjust="spacingAndGlyphs" fill="#FFFFFF">HAVAS</text>
+</svg>
