@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+qa/shots/
+apps/api/data/orders*.jsonl
+content/build/
+content/**/*.blend1
+.vite/
+coverage/
+playwright-report/
+test-results/
+.claude/settings.local.json
