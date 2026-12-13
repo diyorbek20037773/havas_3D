@@ -1,0 +1,69 @@
+empty_body                 400 {"error":"bad_request","message":"Body cannot be empty when content-type is set to 'application/json'"}
+empty_obj                  400 {"error":"validation_error","message":"body must have required property 'items'"}
+null_body                  400 {"error":"validation_error","message":"body must be object"}
+array_body                 400 {"error":"validation_error","message":"body must be object"}
+string_body                400 {"error":"validation_error","message":"body must be object"}
+bad_json                   400 {"error":"bad_request","message":"Body is not valid JSON but content-type is set to 'application/json'"}
+text_plain                 400 {"error":"validation_error","message":"body must be object"}
+form                       415 {"error":"bad_request","message":"Unsupported Media Type"}
+xml                        415 {"error":"bad_request","message":"Unsupported Media Type"}
+no_ct                      415 {"error":"bad_request","message":"Unsupported Media Type"}
+items_string               400 {"error":"validation_error","message":"body/items must be array"}
+items_obj                  400 {"error":"validation_error","message":"body/items must be array"}
+items_empty                400 {"error":"validation_error","message":"body/items must NOT have fewer than 1 items"}
+items_101                  400 {"error":"validation_error","message":"body/items must NOT have more than 100 items"}
+qty_str                    400 {"error":"validation_error","message":"body/items/0/qty must be integer"}
+qty_float                  400 {"error":"validation_error","message":"body/items/0/qty must be integer"}
+qty_neg                    400 {"error":"validation_error","message":"body/items/0/qty must be >= 1"}
+qty_zero                   400 {"error":"validation_error","message":"body/items/0/qty must be >= 1"}
+qty_51                     400 {"error":"validation_error","message":"body/items/0/qty must be <= 50"}
+qty_huge                   400 {"error":"validation_error","message":"body/items/0/qty must be integer"}
+qty_big_int                400 {"error":"validation_error","message":"body/items/0/qty must be <= 50"}
+qty_1_0                    502 {"error":"telegram_unavailable","orderId":"HV-000011","retry":true,"message":"Buyurtma qabul qilindi, lekin operatorga yuborib bo'lmadi. Iltimos, qayta urinib k
+qty_null                   400 {"error":"validation_error","message":"body/items/0/qty must be integer"}
+qty_bool                   400 {"error":"validation_error","message":"body/items/0/qty must be integer"}
+qty_arr                    400 {"error":"validation_error","message":"body/items/0/qty must be integer"}
+dup_merge_over50           400 {"error":"invalid_qty","message":"Quantity for milk-32-1l exceeds 50"}
+price_field                400 {"error":"validation_error","message":"body/items/0 must NOT have additional properties"}
+total_field                400 {"error":"validation_error","message":"body must NOT have additional properties"}
+unitPrice_field            400 {"error":"validation_error","message":"body/items/0 must NOT have additional properties"}
+promo_field                400 {"error":"validation_error","message":"body must NOT have additional properties"}
+proto_top                  400 {"error":"bad_request","message":"Body is not valid JSON but content-type is set to 'application/json'"}
+proto_nested               400 {"error":"bad_request","message":"Body is not valid JSON but content-type is set to 'application/json'"}
+constructor_key            400 {"error":"bad_request","message":"Body is not valid JSON but content-type is set to 'application/json'"}
+pid_proto                  400 {"error":"unknown_product","message":"Unknown product: __proto__"}
+pid_ctor                   400 {"error":"unknown_product","message":"Unknown product: constructor"}
+pid_toString               400 {"error":"unknown_product","message":"Unknown product: toString"}
+pid_long                   400 {"error":"validation_error","message":"body/items/0/productId must NOT have more than 64 characters"}
+pid_traversal              400 {"error":"unknown_product","message":"Unknown product: ../../etc/passwd"}
+pid_html                   400 {"error":"unknown_product","message":"Unknown product: <b>x</b>"}
+dup_keys_qty               502 {"error":"telegram_unavailable","orderId":"HV-000012","retry":true,"message":"Buyurtma qabul qilindi, lekin operatorga yuborib bo'lmadi. Iltimos, qayta urinib k
+dup_keys_pid               502 {"error":"telegram_unavailable","orderId":"HV-000013","retry":true,"message":"Buyurtma qabul qilindi, lekin operatorga yuborib bo'lmadi. Iltimos, qayta urinib k
+phone_bad                  400 {"error":"invalid_phone","message":"Phone must be +998 followed by 9 digits"}
+phone_plus_letters         400 {"error":"invalid_phone","message":"Phone must be +998 followed by 9 digits"}
+phone_unicode_digits       400 {"error":"invalid_phone","message":"Phone must be +998 followed by 9 digits"}
+phone_newline              502 {"error":"telegram_unavailable","orderId":"HV-000014","retry":true,"message":"Buyurtma qabul qilindi, lekin operatorga yuborib bo'lmadi. Iltimos, qayta urinib k
+phone_trailing_nl_inside   400 {"error":"invalid_phone","message":"Phone must be +998 followed by 9 digits"}
+phone_long                 400 {"error":"validation_error","message":"body/customer/phone must NOT have more than 30 characters"}
+name_empty                 400 {"error":"validation_error","message":"body/customer/name must NOT have fewer than 1 characters"}
+name_ws                    400 {"error":"invalid_name","message":"Name is empty"}
+name_ctrl_only             400 {"error":"invalid_name","message":"Name is empty"}
+name_81                    400 {"error":"validation_error","message":"body/customer/name must NOT have more than 80 characters"}
+name_obj                   400 {"error":"validation_error","message":"body/customer/name must be string"}
+name_html                  502 {"error":"telegram_unavailable","orderId":"HV-000015","retry":true,"message":"Buyurtma qabul qilindi, lekin operatorga yuborib bo'lmadi. Iltimos, qayta urinib k
+name_bidi                  502 {"error":"telegram_unavailable","orderId":"HV-000016","retry":true,"message":"Buyurtma qabul qilindi, lekin operatorga yuborib bo'lmadi. Iltimos, qayta urinib k
+name_emoji_astral          502 {"error":"telegram_unavailable","orderId":"HV-000017","retry":true,"message":"Buyurtma qabul qilindi, lekin operatorga yuborib bo'lmadi. Iltimos, qayta urinib k
+name_nul_escape            502 {"error":"telegram_unavailable","orderId":"HV-000018","retry":true,"message":"Buyurtma qabul qilindi, lekin operatorga yuborib bo'lmadi. Iltimos, qayta urinib k
+lang_bad                   400 {"error":"validation_error","message":"body/lang must be equal to one of the allowed values"}
+lang_proto                 400 {"error":"validation_error","message":"body/lang must be equal to one of the allowed values"}
+lang_missing               400 {"error":"validation_error","message":"body must have required property 'lang'"}
+customer_extra             400 {"error":"validation_error","message":"body/customer must NOT have additional properties"}
+idem_nonuuid               400 {"error":"validation_error","message":"body/idempotencyKey must match pattern \"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$\""}
+idem_long                  413 {"error":"payload_too_large","message":"Request body is too large"}
+idem_proto                 400 {"error":"validation_error","message":"body/idempotencyKey must match pattern \"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$\""}
+idem_num                   400 {"error":"validation_error","message":"body/idempotencyKey must be string"}
+oversize_33k               413 {"error":"payload_too_large","message":"Request body is too large"}
+oversize_1m                413 {"error":"payload_too_large","message":"Request body is too large"}
+deep_nesting               400 {"error":"validation_error","message":"body must have required property 'items'"}
+utf8_bom                   502 {"error":"telegram_unavailable","orderId":"HV-000019","retry":true,"message":"Buyurtma qabul qilindi, lekin operatorga yuborib bo'lmadi. Iltimos, qayta urinib k
+invalid_utf8_charset       502 {"error":"telegram_unavailable","orderId":"HV-000020","retry":true,"message":"Buyurtma qabul qilindi, lekin operatorga yuborib bo'lmadi. Iltimos, qayta urinib k

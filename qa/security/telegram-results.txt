@@ -1,0 +1,9 @@
+Mijoz: &lt;b&gt;x&lt;/b&gt; &lt;a href=&quot;tg://user?id=1&quot;&gt;y&lt;/a&gt; &lt;tg-spoiler&gt;s&lt;/tg-spoiler&gt; &amp;amp; &lt;code&gt;c&lt;/code&gt; &quot;q&quot; ' ‮⁦ &lt;pre&gt;
+Manzil: &lt;b&gt;x&lt;/b&gt; &lt;a href=&quot;tg://user?id=1&quot;&gt;y&lt;/a&gt; &lt;tg-spoiler&gt;s&lt;/tg-spoiler&gt; &amp;amp; &lt;code&gt;c&lt;/code&gt; &quot;q&quot; ' ‮⁦ &lt;pre&gt;
+raw "<" outside own tags: false | raw "&" not entity: false
+catalog has 24 products; 100-line order message length = 1795 (limit 4096)
+20 lines -> 1169
+30 lines -> 1408
+40 lines -> 1408
+50 lines -> 1408
+60 lines -> 1408

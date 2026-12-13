@@ -1,0 +1,22 @@
+first       [
+  502,
+  '{"error":"telegram_unavailable","orderId":"HV-000021","retry":true,"message":"Buyurtma qabul qilindi, lekin operatorga y'
+]
+same        [
+  502,
+  '{"error":"telegram_unavailable","orderId":"HV-000021","retry":true,"message":"Buyurtma qabul qilindi, lekin operatorga y'
+]
+diff qty    [
+  409,
+  '{"error":"idempotency_conflict","message":"Idempotency key was already used with a different order"}'
+]
+diff cust   [
+  409,
+  '{"error":"idempotency_conflict","message":"Idempotency key was already used with a different order"}'
+]
+diff prod   [
+  409,
+  '{"error":"idempotency_conflict","message":"Idempotency key was already used with a different order"}'
+]
+sent 3000 distinct keys in 23427 ms, last request 10 ms
+idempotency.json bytes 591198 entries 3001

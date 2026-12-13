@@ -1,0 +1,11 @@
+baseline                          400 400 400 400 400 429 429 429 
+XFF rotating (1.2.3.$i)           400 400 400 400 400 429 429 429 
+XFF IPv6 ::1                      400 400 400 400 400 429 429 429 
+X-Real-IP spoof                   400 400 400 400 400 429 429 429 
+Forwarded: for=                   400 400 400 400 400 429 429 429 
+XFF + ::ffff mapped               400 400 400 400 400 429 429 429 
+X-Client-IP / True-Client-IP      400 400 400 400 400 429 429 429 
+HTTP/1.0 no Host                  400 400 400 400 400 429 429 429 
+
+[exited with code 0]
+
