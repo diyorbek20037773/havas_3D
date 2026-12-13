@@ -16,3 +16,5 @@ test-results/
 __pycache__/
 *.pyc
 qa/renders/
+qa/reference/*.jpg
+qa/reference/*.png
