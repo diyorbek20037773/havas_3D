@@ -1,0 +1,3 @@
+# Raw CC0 downloads are reproducible via `node content/textures/fetch_textures.mjs`; keep the repo small.
+*/
+!.gitignore

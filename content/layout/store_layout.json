@@ -1,0 +1,229 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "name": "Havas pilot store (synthetic)",
+    "units": "metres",
+    "axes": "Y up, X across (left wall -X, right wall +X), Z depth (back wall -Z, entrance/front +Z); floor at Y=0; origin = hall centre",
+    "note": "TODO(havas): synthetic plan from CLAUDE.md section 7, not measured. Replace numbers here when a real branch survey arrives; nothing else should change."
+  },
+
+  "hall": {
+    "width": 32.0,
+    "depth": 22.0,
+    "height": 4.0,
+    "wallThickness": 0.25,
+    "floorTile": 0.6,
+    "ceilingGrid": 0.6,
+    "skirtingHeight": 0.1,
+    "skirtingThickness": 0.015
+  },
+
+  "openings": [
+    { "id": "entrance_outer", "wall": "front", "span": [9.6, 12.4], "y": [0.0, 2.4], "kind": "sliding_door" },
+    { "id": "storefront", "wall": "front", "span": [1.0, 8.8], "y": [0.45, 3.1], "kind": "window" },
+    { "id": "storefront_right", "wall": "front", "span": [13.2, 15.4], "y": [0.45, 3.1], "kind": "window" },
+    { "id": "staff_door", "wall": "back", "span": [12.4, 13.4], "y": [0.0, 2.1], "kind": "door_closed" }
+  ],
+
+  "vestibule": {
+    "rect": { "x": [9.0, 13.0], "z": [8.6, 11.0] },
+    "height": 2.8,
+    "innerDoor": { "span": [9.8, 12.2], "height": 2.4 },
+    "floorMat": { "x": [9.3, 12.7], "z": [8.9, 10.8] },
+    "securityGates": [[9.75, 8.35], [12.25, 8.35]]
+  },
+
+  "departments": [
+    { "id": "produce", "name": { "uz": "Meva-sabzavot", "ru": "Фрукты и овощи" } },
+    { "id": "bread", "name": { "uz": "Non", "ru": "Хлеб" } },
+    { "id": "dairy", "name": { "uz": "Sut mahsulotlari", "ru": "Молочные продукты" } },
+    { "id": "meat", "name": { "uz": "Go'sht va kolbasa", "ru": "Мясо и колбасы" } },
+    { "id": "grocery", "name": { "uz": "Bakaleya", "ru": "Бакалея" } },
+    { "id": "drinks", "name": { "uz": "Ichimliklar", "ru": "Напитки" } },
+    { "id": "sweets", "name": { "uz": "Shirinliklar", "ru": "Сладости" } },
+    { "id": "tea_coffee", "name": { "uz": "Choy-qahva", "ru": "Чай и кофе" } },
+    { "id": "household", "name": { "uz": "Maishiy kimyo", "ru": "Бытовая химия" } }
+  ],
+
+  "signs": {
+    "size": [1.8, 0.42, 0.03],
+    "bottomY": 2.75,
+    "items": [
+      { "department": "drinks", "pos": [-14.1, -1.5], "yaw": 0 },
+      { "department": "drinks", "pos": [-10.9, 2.2], "yaw": 0 },
+      { "department": "grocery", "pos": [-7.7, 2.2], "yaw": 0 },
+      { "department": "tea_coffee", "pos": [-4.5, 2.2], "yaw": 0 },
+      { "department": "sweets", "pos": [-1.3, 2.2], "yaw": 0 },
+      { "department": "household", "pos": [1.9, 2.2], "yaw": 0 },
+      { "department": "household", "pos": [5.1, 2.2], "yaw": 0 },
+      { "department": "dairy", "pos": [-6.5, -9.0], "yaw": 0 },
+      { "department": "meat", "pos": [5.75, -9.0], "yaw": 0 },
+      { "department": "produce", "pos": [11.2, 3.7], "yaw": 0 },
+      { "department": "bread", "pos": [12.6, -5.0], "yaw": 0 }
+    ]
+  },
+
+  "gondolas": {
+    "module": {
+      "length": 1.0,
+      "depth": 1.2,
+      "height": 1.9,
+      "baseHeight": 0.14,
+      "baseDepth": 0.55,
+      "shelfDepth": 0.45,
+      "levels": 5,
+      "uprightSize": [0.05, 0.08]
+    },
+    "endcap": { "depth": 0.55, "levels": 4, "height": 1.7 },
+    "runs": [
+      { "id": "G1", "x": -12.5, "z": [-7.0, 3.0], "faces": { "west": { "letter": "A", "department": "drinks" }, "east": { "letter": "B", "department": "drinks" } }, "endcaps": { "front": "XF1", "back": "XB1" } },
+      { "id": "G2", "x": -9.3, "z": [-7.0, 3.0], "faces": { "west": { "letter": "C", "department": "drinks" }, "east": { "letter": "D", "department": "grocery" } }, "endcaps": { "front": "XF2", "back": "XB2" } },
+      { "id": "G3", "x": -6.1, "z": [-7.0, 3.0], "faces": { "west": { "letter": "E", "department": "grocery" }, "east": { "letter": "F", "department": "tea_coffee" } }, "endcaps": { "front": "XF3", "back": "XB3" } },
+      { "id": "G4", "x": -2.9, "z": [-7.0, 3.0], "faces": { "west": { "letter": "G", "department": "tea_coffee" }, "east": { "letter": "H", "department": "sweets" } }, "endcaps": { "front": "XF4", "back": "XB4" } },
+      { "id": "G5", "x": 0.3, "z": [-7.0, 3.0], "faces": { "west": { "letter": "I", "department": "sweets" }, "east": { "letter": "J", "department": "household" } }, "endcaps": { "front": "XF5", "back": "XB5" } },
+      { "id": "G6", "x": 3.5, "z": [-7.0, 3.0], "faces": { "west": { "letter": "K", "department": "household" }, "east": { "letter": "L", "department": "household" } }, "endcaps": { "front": "XF6", "back": "XB6" } },
+      { "id": "G7", "x": 6.7, "z": [-7.0, 3.0], "faces": { "west": { "letter": "M", "department": "household" }, "east": { "letter": "N", "department": "grocery" } }, "endcaps": { "front": "XF7", "back": "XB7" } }
+    ]
+  },
+
+  "wallUnits": [
+    { "id": "dairy_multideck", "type": "open_multideck", "wall": "back", "span": [-14.0, 1.0], "module": 2.5, "depth": 0.9, "height": 2.05, "levels": 5, "department": "dairy", "shelfPrefix": "DY" },
+    { "id": "meat_doors", "type": "door_cabinet", "wall": "back", "span": [2.0, 9.5], "module": 0.75, "depth": 0.85, "height": 2.1, "levels": 5, "department": "meat", "shelfPrefix": "MT" },
+    { "id": "drinks_doors", "type": "door_cabinet", "wall": "left", "span": [-9.0, 3.0], "module": 0.75, "depth": 0.85, "height": 2.1, "levels": 5, "department": "drinks", "shelfPrefix": "DR" },
+    { "id": "produce_multideck", "type": "open_multideck", "wall": "right", "span": [0.5, 6.5], "module": 2.0, "depth": 0.9, "height": 1.95, "levels": 4, "department": "produce", "shelfPrefix": "PW" },
+    { "id": "bread_wall", "type": "bread_rack", "wall": "right", "span": [-9.0, -1.8], "module": 1.2, "depth": 0.5, "height": 1.8, "levels": 4, "department": "bread", "shelfPrefix": "BR" }
+  ],
+
+  "produceIsland": {
+    "department": "produce",
+    "shelfPrefix": "PT",
+    "tables": [
+      { "center": [10.6, 2.25], "size": [1.2, 2.4], "facing": "west" },
+      { "center": [11.8, 2.25], "size": [1.2, 2.4], "facing": "east" },
+      { "center": [10.6, 4.95], "size": [1.2, 2.4], "facing": "west" },
+      { "center": [11.8, 4.95], "size": [1.2, 2.4], "facing": "east" }
+    ],
+    "tableHeight": 0.72,
+    "crate": [0.4, 0.17, 0.6],
+    "tiers": 2,
+    "tilt": 12
+  },
+
+  "breadIsland": {
+    "department": "bread",
+    "shelfPrefix": "BI",
+    "racks": [
+      { "center": [11.2, -6.0], "length": 2.4, "yaw": 90 },
+      { "center": [11.2, -3.2], "length": 2.4, "yaw": 90 }
+    ],
+    "depth": 1.0,
+    "height": 1.6,
+    "levels": 4,
+    "tilt": 15
+  },
+
+  "checkouts": {
+    "counter": { "length": 2.2, "width": 0.9, "height": 0.88 },
+    "z": [6.0, 8.2],
+    "lanes": [
+      { "id": "K1", "x": -11.0 },
+      { "id": "K2", "x": -8.4 },
+      { "id": "K3", "x": -5.8 },
+      { "id": "K4", "x": -3.2 }
+    ],
+    "cashierSide": "west"
+  },
+
+  "carts": {
+    "size": [0.55, 1.0, 0.95],
+    "corral": { "rect": { "x": [6.0, 8.6], "z": [9.3, 10.8] }, "rows": 2, "perRow": 5, "yaw": 90 },
+    "loose": [
+      { "pos": [-2.25, 5.1], "yaw": 5 },
+      { "pos": [8.6, -1.0], "yaw": 15 }
+    ]
+  },
+
+  "baskets": {
+    "size": [0.45, 0.25, 0.32],
+    "stacks": [
+      { "pos": [8.3, 8.0], "count": 9, "yaw": 0 },
+      { "pos": [-1.6, 8.6], "count": 6, "yaw": 0 }
+    ],
+    "loose": [
+      { "pos": [-10.9, 4.2], "yaw": 20 }
+    ]
+  },
+
+  "ceiling": {
+    "lightLines": {
+      "y": 3.55,
+      "profile": [0.075, 0.085],
+      "cct": 5500,
+      "lumensPerMetre": 4000,
+      "lines": [
+        { "from": [-14.1, -9.6], "to": [-14.1, 9.6] },
+        { "from": [-10.9, -7.4], "to": [-10.9, 3.4] },
+        { "from": [-7.7, -7.4], "to": [-7.7, 3.4] },
+        { "from": [-4.5, -7.4], "to": [-4.5, 3.4] },
+        { "from": [-1.3, -7.4], "to": [-1.3, 3.4] },
+        { "from": [1.9, -7.4], "to": [1.9, 3.4] },
+        { "from": [5.1, -7.4], "to": [5.1, 3.4] },
+        { "from": [8.65, -9.0], "to": [8.65, 7.6] },
+        { "from": [13.75, -9.0], "to": [13.75, 7.6] },
+        { "from": [10.3, 0.6], "to": [10.3, 7.2] },
+        { "from": [12.1, 0.6], "to": [12.1, 7.2] },
+        { "from": [-12.5, 7.1], "to": [-2.5, 7.1] },
+        { "from": [-14.6, -8.8], "to": [14.6, -8.8] },
+        { "from": [-12.5, 4.6], "to": [7.5, 4.6] },
+        { "from": [-12.5, 9.2], "to": [7.5, 9.2] }
+      ]
+    },
+    "diffusers": {
+      "size": 0.6,
+      "positions": [[-12.9, -4.2], [-12.9, 1.8], [-6.9, -4.2], [-6.9, 1.8], [-0.9, -4.2], [-0.9, 1.8], [3.5, -4.2], [3.5, 1.8], [11.1, -1.2], [11.1, 7.8], [-9.3, 7.2], [-3.3, 7.2], [3.3, 7.2], [-3.3, -9.6], [6.6, -9.6]]
+    }
+  },
+
+  "wallDetails": {
+    "returnGrilles": [
+      { "wall": "back", "center": -15.0, "y": 3.45, "size": [1.0, 0.3] },
+      { "wall": "back", "center": 11.0, "y": 3.45, "size": [1.0, 0.3] },
+      { "wall": "left", "center": 6.5, "y": 3.45, "size": [1.0, 0.3] },
+      { "wall": "right", "center": -0.6, "y": 3.45, "size": [1.0, 0.3] },
+      { "wall": "front", "center": -14.0, "y": 3.45, "size": [1.0, 0.3] }
+    ],
+    "fireExtinguishers": [
+      { "wall": "left", "center": 5.2 },
+      { "wall": "right", "center": -0.7 },
+      { "wall": "back", "center": 14.6 },
+      { "wall": "front", "center": -0.4 }
+    ]
+  },
+
+  "floorMarkings": {
+    "width": 0.08,
+    "items": [
+      { "kind": "hatched", "from": [9.8, 8.45], "to": [12.2, 8.45], "width": 0.12 },
+      { "kind": "hatched", "from": [12.4, -10.95], "to": [13.4, -10.95], "width": 0.12 },
+      { "kind": "line", "from": [12.0, -10.95], "to": [12.0, -10.0] },
+      { "kind": "line", "from": [13.8, -10.95], "to": [13.8, -10.0] },
+      { "kind": "line", "from": [12.0, -10.0], "to": [13.8, -10.0] },
+      { "kind": "line", "from": [-11.45, 5.4], "to": [-3.0, 5.4] }
+    ]
+  },
+
+  "spawn": { "pos": [11.0, 1.65, 8.0], "target": [11.0, 1.55, 0.0] },
+
+  "cameras": {
+    "eyeHeight": 1.65,
+    "fov": 68,
+    "fovAxis": "vertical",
+    "views": [
+      { "id": "entrance", "label": { "uz": "Kirish", "ru": "Вход" }, "pos": [11.0, 1.65, 8.2], "target": [4.0, 1.35, -2.0] },
+      { "id": "produce", "label": { "uz": "Meva-sabzavot", "ru": "Фрукты и овощи" }, "pos": [8.0, 1.65, 7.2], "target": [11.4, 0.85, 3.0] },
+      { "id": "dairy", "label": { "uz": "Sut javoni", "ru": "Молочная витрина" }, "pos": [-2.0, 1.65, -8.0], "target": [-8.0, 1.1, -10.5] },
+      { "id": "aisle", "label": { "uz": "Qator bo'ylab", "ru": "Вдоль ряда" }, "pos": [-7.7, 1.65, 4.8], "target": [-7.7, 1.3, -6.0] },
+      { "id": "checkout", "label": { "uz": "Kassa", "ru": "Касса" }, "pos": [-0.8, 1.65, 3.9], "target": [-7.0, 1.0, 7.6] }
+    ]
+  }
+}

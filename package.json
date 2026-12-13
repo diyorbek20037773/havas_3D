@@ -18,7 +18,7 @@
     "format": "prettier --write .",
     "e2e": "playwright test",
     "shots": "echo \"shots: placeholder (stage 6)\"",
-    "content": "echo \"content: requires BLENDER_BIN (Blender 4.x path); pipeline not implemented yet\"",
+    "content": "node content/run.mjs",
     "dev:web": "npm run dev -w apps/web",
     "dev:api": "npm run dev -w apps/api"
   },

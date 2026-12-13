@@ -1,0 +1,1177 @@
+"""Pure-Python store model: store_layout.json -> list of primitive parts (no bpy).
+
+build_store.py turns these parts into bevelled Blender meshes. Keeping the model free of bpy lets
+us validate the layout, count triangles and draw a plan/preview with plain Python before Blender
+exists (`python content/blender/store_model.py --check --plan`).
+
+Part kinds (all in layout space: metres, Y up, front = +Z):
+  box  {m, size, bevel, seg}        centred unit cube scaled by size, transformed by 4x4 m
+  cyl  {m, radius, length, seg}     cylinder along local Y, centred
+  text {m, text, height, extrude}   text in local XY plane facing +Z, centred
+Common keys: mat (material key), col (collection), zone (chunk key).
+"""
+from __future__ import annotations
+
+import math
+import os
+import re
+import sys
+from contextlib import contextmanager
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common as C  # noqa: E402
+
+# ----------------------------------------------------------------------------------------------
+# 4x4 matrix helpers (row-major, column vectors)
+
+
+def I4():
+    return [[1.0, 0, 0, 0], [0, 1.0, 0, 0], [0, 0, 1.0, 0], [0, 0, 0, 1.0]]
+
+
+def mul(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
+
+
+def T(x, y, z):
+    m = I4()
+    m[0][3], m[1][3], m[2][3] = x, y, z
+    return m
+
+
+def RX(deg):
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return [[1.0, 0, 0, 0], [0, c, -s, 0], [0, s, c, 0], [0, 0, 0, 1.0]]
+
+
+def RY(deg):
+    """Right-handed yaw about +Y: local +Z -> (sin, 0, cos), local +X -> (cos, 0, -sin)."""
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return [[c, 0, s, 0], [0, 1.0, 0, 0], [-s, 0, c, 0], [0, 0, 0, 1.0]]
+
+
+def RZ(deg):
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return [[c, -s, 0, 0], [s, c, 0, 0], [0, 0, 1.0, 0], [0, 0, 0, 1.0]]
+
+
+def apply(m, p):
+    x, y, z = p
+    return (
+        m[0][0] * x + m[0][1] * y + m[0][2] * z + m[0][3],
+        m[1][0] * x + m[1][1] * y + m[1][2] * z + m[1][3],
+        m[2][0] * x + m[2][1] * y + m[2][2] * z + m[2][3],
+    )
+
+
+def rot_y_to(d):
+    """Rotation matrix taking local +Y onto unit vector d (Rodrigues)."""
+    dx, dy, dz = d
+    c = dy
+    if c < -0.999999:
+        return RX(180)
+    vx, vy, vz = dz, 0.0, -dx  # cross((0,1,0), d)
+    k = 1.0 / (1.0 + c)
+    m = I4()
+    vx_ = [[0, -vz, vy], [vz, 0, -vx], [-vy, vx, 0]]  # skew matrix [v]x
+    sq = [[sum(vx_[i][n] * vx_[n][l] for n in range(3)) for l in range(3)] for i in range(3)]
+    for i in range(3):
+        for j in range(3):
+            m[i][j] = (1.0 if i == j else 0.0) + vx_[i][j] + sq[i][j] * k
+    return m
+
+
+# ----------------------------------------------------------------------------------------------
+
+
+class Model:
+    def __init__(self, layout: dict):
+        self.layout = layout
+        self.parts: list[dict] = []
+        self.helpers: list[dict] = []
+        self.shelves: list[dict] = []
+        self.footprints: list[dict] = []
+        self._stack = [I4()]
+        self._ctx = [(C.COL_FIX, "misc")]
+
+    # -- context ------------------------------------------------------------------------------
+    @contextmanager
+    def frame(self, m=None, col=None, zone=None):
+        self._stack.append(mul(self._stack[-1], m) if m is not None else self._stack[-1])
+        pc, pz = self._ctx[-1]
+        self._ctx.append((col or pc, zone or pz))
+        try:
+            yield
+        finally:
+            self._stack.pop()
+            self._ctx.pop()
+
+    def _common(self, mat, col, zone):
+        pc, pz = self._ctx[-1]
+        return {"mat": mat, "col": col or pc, "zone": zone or pz}
+
+    def world(self, p):
+        return apply(self._stack[-1], p)
+
+    # -- primitives -----------------------------------------------------------------------------
+    def box(self, center, size, mat, bevel=0.003, seg=1, rot=None, col=None, zone=None):
+        sx, sy, sz = (abs(v) for v in size)
+        if min(sx, sy, sz) <= 0:
+            return
+        local = T(*center)
+        if rot is not None:
+            local = mul(local, rot)
+        b = min(bevel, 0.45 * min(sx, sy, sz))
+        part = {"kind": "box", "m": mul(self._stack[-1], local), "size": (sx, sy, sz), "bevel": b, "seg": seg if b > 0 else 0}
+        part.update(self._common(mat, col, zone))
+        self.parts.append(part)
+
+    def bx(self, x0, x1, y0, y1, z0, z1, mat, **kw):
+        """Axis-aligned box (in the current frame) from min/max coordinates."""
+        self.box(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)), mat, **kw)
+
+    def cyl(self, center, radius, length, mat, axis="y", seg=12, rot=None, col=None, zone=None):
+        local = T(*center)
+        if rot is not None:
+            local = mul(local, rot)
+        elif axis == "x":
+            local = mul(local, RZ(90))
+        elif axis == "z":
+            local = mul(local, RX(90))
+        part = {"kind": "cyl", "m": mul(self._stack[-1], local), "radius": radius, "length": length, "seg": seg}
+        part.update(self._common(mat, col, zone))
+        self.parts.append(part)
+
+    def tube(self, p0, p1, radius, mat, seg=8, **kw):
+        d = [p1[i] - p0[i] for i in range(3)]
+        L = math.sqrt(sum(v * v for v in d))
+        if L < 1e-6:
+            return
+        u = [v / L for v in d]
+        mid = [(p0[i] + p1[i]) / 2 for i in range(3)]
+        self.cyl(mid, radius, L, mat, rot=rot_y_to(u), seg=seg, **kw)
+
+    def text(self, center, text, height, mat, rot=None, extrude=0.0015, col=None, zone=None, max_width=None):
+        if max_width:
+            est = 0.6 * height * len(text)
+            if est > max_width:
+                height *= max_width / est
+        local = T(*center)
+        if rot is not None:
+            local = mul(local, rot)
+        part = {"kind": "text", "m": mul(self._stack[-1], local), "text": text, "height": height, "extrude": extrude}
+        part.update(self._common(mat, col, zone))
+        self.parts.append(part)
+
+    def helper(self, name, pos, yaw=0.0, props=None):
+        m = mul(self._stack[-1], mul(T(*pos), RY(yaw)))
+        self.helpers.append({"name": name, "m": m, "props": props or {}})
+
+    def footprint(self, fid, x0, x1, z0, z1, kind="fixture"):
+        pts = [self.world((x, 0, z)) for x in (x0, x1) for z in (z0, z1)]
+        xs, zs = [p[0] for p in pts], [p[2] for p in pts]
+        self.footprints.append({"id": fid, "kind": kind, "x": (min(xs), max(xs)), "z": (min(zs), max(zs))})
+
+
+# ----------------------------------------------------------------------------------------------
+# helpers
+
+
+def wall_frame(layout, wall):
+    """Frame whose local +Z points into the hall, local z=0 on the wall's interior face."""
+    hx, hz = layout["hall"]["width"] / 2, layout["hall"]["depth"] / 2
+    return {
+        "back": mul(T(0, 0, -hz), RY(0)),
+        "front": mul(T(0, 0, hz), RY(180)),
+        "left": mul(T(-hx, 0, 0), RY(90)),
+        "right": mul(T(hx, 0, 0), RY(-90)),
+    }[wall]
+
+
+def wall_local(wall, a, b=None):
+    """World coordinate(s) along a wall -> local x. back: x, front: -x, left: -z, right: z."""
+    sgn = -1.0 if wall in ("front", "left") else 1.0
+    if b is None:
+        return sgn * a
+    lo, hi = sorted((sgn * a, sgn * b))
+    return lo, hi
+
+
+def level_heights(bottom, top, levels):
+    """Heights of `levels` shelf surfaces: first = bottom (deck), last <= top."""
+    if levels <= 1:
+        return [bottom]
+    pitch = (top - bottom) / (levels - 1)
+    return [bottom + k * pitch for k in range(levels)]
+
+
+def add_shelf(model, sid, kind, dept, origin_local, normal_yaw, width, depth, levels, extra=None):
+    """Registers a planogram shelf. origin = front-bottom-centre (local), levels = [(y, clearance)]."""
+    m = mul(model._stack[-1], mul(T(*origin_local), RY(normal_yaw)))
+    o = apply(m, (0, 0, 0))
+    n = apply(m, (0, 0, 1))
+    normal = tuple(round(n[i] - o[i], 4) for i in range(3))
+    xdir = apply(m, (1, 0, 0))
+    entry = {
+        "id": sid,
+        "kind": kind,
+        "department": dept,
+        "origin": [round(v, 4) for v in o],
+        "normal": list(normal),
+        "along": [round(xdir[i] - o[i], 4) for i in range(3)],
+        "width": round(width, 4),
+        "depth": round(depth, 4),
+        "levels": [{"level": i + 1, "y": round(y, 4), "clearance": round(c, 4)} for i, (y, c) in enumerate(levels)],
+    }
+    if extra:
+        entry.update(extra)
+    model.shelves.append(entry)
+    model.helpers.append({"name": f"SHELF_{sid}", "m": m, "props": {"havas_shelf": sid, "havas_department": dept, "havas_width": width, "havas_depth": depth}})
+
+
+# ----------------------------------------------------------------------------------------------
+# architecture
+
+
+def build_arch(M: Model):
+    L = M.layout
+    h = L["hall"]
+    W, D, H, t = h["width"], h["depth"], h["height"], h["wallThickness"]
+    hx, hz = W / 2, D / 2
+    top = H + 0.8
+    with M.frame(col=C.COL_ARCH, zone="floor"):
+        M.bx(-hx - t, hx + t, -0.12, 0.0, -hz - t, hz + t, "floor_tile", bevel=0)
+    with M.frame(col=C.COL_ARCH, zone="ceiling"):
+        M.bx(-hx, hx, H, H + 0.03, -hz, hz, "ceiling_tile", bevel=0)
+        M.bx(-hx - t, hx + t, top, top + 0.2, -hz - t, hz + t, "shell", bevel=0)
+    with M.frame(col=C.COL_ARCH, zone="exterior"):
+        M.bx(-hx - 30, hx + 30, -0.14, -0.02, hz + t, hz + t + 25, "exterior_paving", bevel=0)
+        # kerb and a low building opposite, so the glazing does not look into a void
+        M.bx(-hx - 30, hx + 30, -0.14, 0.12, hz + t + 9.0, hz + t + 9.25, "exterior_paving", bevel=0.01)
+        M.bx(-hx - 30, hx + 30, 0.0, 7.0, hz + t + 25, hz + t + 25.5, "wall_paint", bevel=0)
+
+    openings = {}
+    for op in L.get("openings", []):
+        openings.setdefault(op["wall"], []).append(op)
+
+    for wall in ("back", "front", "left", "right"):
+        along = W / 2 if wall in ("back", "front") else D / 2
+        ext = t if wall in ("back", "front") else 0.0  # long walls run past the corners
+        ops = sorted(
+            [dict(op, lo=wall_local(wall, *op["span"])[0], hi=wall_local(wall, *op["span"])[1]) for op in openings.get(wall, [])],
+            key=lambda o: o["lo"],
+        )
+        with M.frame(wall_frame(L, wall), col=C.COL_ARCH, zone="walls"):
+            cur = -along - ext
+            for op in ops:
+                M.bx(cur, op["lo"], 0, top, -t, 0, "wall_paint", bevel=0)
+                y0, y1 = op["y"]
+                M.bx(op["lo"], op["hi"], y1, top, -t, 0, "wall_paint", bevel=0)
+                if y0 > 0:
+                    M.bx(op["lo"], op["hi"], 0, y0, -t, 0, "wall_paint", bevel=0)
+                cur = op["hi"]
+            M.bx(cur, along + ext, 0, top, -t, 0, "wall_paint", bevel=0)
+
+            # skirting (interrupted at door openings)
+            sh, st = h["skirtingHeight"], h["skirtingThickness"]
+            cur = -along
+            for op in ops:
+                if op["y"][0] <= 0.01:
+                    M.bx(cur, op["lo"], 0, sh, 0, st, "skirting", bevel=0.002, zone="skirting")
+                    cur = op["hi"]
+            M.bx(cur, along, 0, sh, 0, st, "skirting", bevel=0.002, zone="skirting")
+
+            for op in ops:
+                build_opening(M, op, t)
+
+
+def build_opening(M: Model, op, t):
+    lo, hi = op["lo"], op["hi"]
+    y0, y1 = op["y"]
+    kind = op["kind"]
+    f = 0.06  # frame profile
+    if kind == "window":
+        with M.frame(zone="storefront"):
+            zc = -t / 2
+            M.bx(lo, hi, y0, y0 + f, zc - 0.05, zc + 0.05, "alu_frame", bevel=0.003)
+            M.bx(lo, hi, y1 - f, y1, zc - 0.05, zc + 0.05, "alu_frame", bevel=0.003)
+            n = max(1, round((hi - lo) / 1.3))
+            pitch = (hi - lo) / n
+            for i in range(n + 1):
+                x = lo + i * pitch
+                M.bx(x - f / 2, x + f / 2, y0, y1, zc - 0.05, zc + 0.05, "alu_frame", bevel=0.003)
+            transom = min(y1 - f, 2.5)
+            M.bx(lo, hi, transom - f / 2, transom + f / 2, zc - 0.05, zc + 0.05, "alu_frame", bevel=0.003)
+            for i in range(n):
+                a, b = lo + i * pitch + f / 2, lo + (i + 1) * pitch - f / 2
+                M.bx(a, b, y0 + f, transom - f / 2, zc - 0.005, zc + 0.005, "glass", bevel=0.001, col=C.COL_GLASS)
+                M.bx(a, b, transom + f / 2, y1 - f, zc - 0.005, zc + 0.005, "glass", bevel=0.001, col=C.COL_GLASS)
+            # interior window sill
+            M.bx(lo, hi, y0 - 0.03, y0, 0.0, 0.12, "wall_paint", bevel=0.004)
+    elif kind == "sliding_door":
+        with M.frame(zone="entrance"):
+            sliding_door(M, lo, hi, y1, -t / 2)
+    elif kind == "door_closed":
+        with M.frame(zone="walls"):
+            M.bx(lo - 0.05, lo, 0, y1 + 0.05, -t / 2, 0.012, "alu_frame", bevel=0.003)
+            M.bx(hi, hi + 0.05, 0, y1 + 0.05, -t / 2, 0.012, "alu_frame", bevel=0.003)
+            M.bx(lo, hi, y1, y1 + 0.05, -t / 2, 0.012, "alu_frame", bevel=0.003)
+            M.bx(lo + 0.002, hi - 0.002, 0.005, y1 - 0.002, -0.06, -0.02, "door_steel", bevel=0.004)
+            M.bx(lo + 0.08, hi - 0.15, 1.0, 1.04, -0.02, 0.05, "brushed_steel", bevel=0.008)
+            M.bx(lo + 0.1, lo + 0.4, 1.6, 1.9, -0.02, -0.017, "sign_panel", bevel=0.002, col=C.COL_PROPS, zone="wall_details")
+            M.text((lo + 0.25, 1.75, -0.016), "XODIMLAR", 0.035, "sign_text", col=C.COL_PROPS, zone="wall_details", max_width=0.26)
+
+
+def sliding_door(M: Model, lo, hi, top, zc):
+    """Automatic double sliding door in the current frame, glass plane at z=zc."""
+    f = 0.05
+    mid = (lo + hi) / 2
+    for a, b in ((lo, mid), (mid, hi)):
+        M.bx(a, a + f, 0.01, top - 0.01, zc - 0.025, zc + 0.025, "alu_frame", bevel=0.003)
+        M.bx(b - f, b, 0.01, top - 0.01, zc - 0.025, zc + 0.025, "alu_frame", bevel=0.003)
+        M.bx(a + f, b - f, 0.01, 0.1, zc - 0.025, zc + 0.025, "alu_frame", bevel=0.003)
+        M.bx(a + f, b - f, top - 0.07, top - 0.01, zc - 0.025, zc + 0.025, "alu_frame", bevel=0.003)
+        M.bx(a + f, b - f, 0.1, top - 0.07, zc - 0.005, zc + 0.005, "glass", bevel=0.001, col=C.COL_GLASS)
+    # header / operator box on the inside face
+    M.bx(lo - 0.1, hi + 0.1, top, top + 0.22, zc, zc + 0.2, "alu_frame", bevel=0.005)
+    M.bx(lo - 0.05, lo, 0, top, zc - 0.03, zc + 0.03, "alu_frame", bevel=0.003)
+    M.bx(hi, hi + 0.05, 0, top, zc - 0.03, zc + 0.03, "alu_frame", bevel=0.003)
+    # sensor
+    M.bx(mid - 0.12, mid + 0.12, top - 0.05, top, zc + 0.2, zc + 0.26, "plastic_dark", bevel=0.005)
+
+
+def build_vestibule(M: Model):
+    v = M.layout.get("vestibule")
+    if not v:
+        return
+    H = M.layout["hall"]["height"]
+    x0, x1 = v["rect"]["x"]
+    z0, z1 = v["rect"]["z"]
+    vh = v["height"]
+    with M.frame(col=C.COL_ARCH, zone="vestibule"):
+        # glass side partitions + posts
+        for x in (x0, x1):
+            n = max(1, round((z1 - z0) / 1.2))
+            pitch = (z1 - z0) / n
+            for i in range(n + 1):
+                z = z0 + i * pitch
+                M.bx(x - 0.03, x + 0.03, 0, vh, z - 0.03, z + 0.03, "alu_frame", bevel=0.003)
+            for i in range(n):
+                M.bx(x - 0.005, x + 0.005, 0.1, vh - 0.06, z0 + i * pitch + 0.03, z0 + (i + 1) * pitch - 0.03, "glass", col=C.COL_GLASS, bevel=0.001)
+            M.bx(x - 0.03, x + 0.03, 0, 0.1, z0, z1, "alu_frame", bevel=0.003)
+            M.bx(x - 0.03, x + 0.03, vh - 0.06, vh, z0, z1, "alu_frame", bevel=0.003)
+            # bulkhead above
+            M.bx(x - 0.06, x + 0.06, vh, H, z0, z1, "wall_paint", bevel=0.005)
+        M.bx(x0, x1, vh, H, z0 - 0.06, z0 + 0.06, "wall_paint", bevel=0.005)
+        M.bx(x0, x1, vh - 0.03, vh, z0, z1, "ceiling_tile", bevel=0)
+        # inner door line
+        d0, d1 = v["innerDoor"]["span"]
+        dh = v["innerDoor"]["height"]
+        sliding_door(M, d0, d1, dh, z0)
+        for a, b in ((x0, d0 - 0.05), (d1 + 0.05, x1)):
+            M.bx(a, b, 0.1, dh, z0 - 0.005, z0 + 0.005, "glass", col=C.COL_GLASS, bevel=0.001)
+            M.bx(a, b, 0, 0.1, z0 - 0.03, z0 + 0.03, "alu_frame", bevel=0.003)
+        M.bx(x0, x1, dh + 0.22, vh, z0 - 0.03, z0 + 0.03, "alu_frame", bevel=0.003)
+        # entrance mat
+        mx, mz = v["floorMat"]["x"], v["floorMat"]["z"]
+        M.bx(mx[0], mx[1], 0, 0.012, mz[0], mz[1], "rubber_mat", bevel=0.004, col=C.COL_PROPS)
+        # downlights in the vestibule ceiling
+        cx = (x0 + x1) / 2
+        for z in ((z0 + z1) / 2 - 0.6, (z0 + z1) / 2 + 0.6):
+            M.bx(cx - 0.3, cx + 0.3, vh - 0.04, vh - 0.03, z - 0.3, z + 0.3, "light_housing", bevel=0.003, col=C.COL_FIX, zone="lights")
+            M.bx(cx - 0.28, cx + 0.28, vh - 0.042, vh - 0.04, z - 0.28, z + 0.28, "led_diffuser", bevel=0, col=C.COL_EMIT, zone="lights")
+    # EAS security gates
+    with M.frame(col=C.COL_PROPS, zone="entrance_gates"):
+        for gx, gz in v.get("securityGates", []):
+            M.bx(gx - 0.05, gx + 0.05, 0, 0.06, gz - 0.32, gz + 0.32, "plastic_dark", bevel=0.01)
+            M.bx(gx - 0.012, gx + 0.012, 0.06, 1.5, gz - 0.28, gz + 0.28, "acrylic", bevel=0.006, col=C.COL_GLASS)
+            M.bx(gx - 0.03, gx + 0.03, 1.5, 1.56, gz - 0.3, gz + 0.3, "plastic_dark", bevel=0.01)
+            M.footprint(f"gate@{gx}", gx - 0.05, gx + 0.05, gz - 0.32, gz + 0.32, "gate")
+
+
+# ----------------------------------------------------------------------------------------------
+# gondolas
+
+
+def build_gondolas(M: Model):
+    g = M.layout["gondolas"]
+    mod = g["module"]
+    L, depth, H = mod["length"], mod["depth"], mod["height"]
+    bh, bd, sd, nlev = mod["baseHeight"], mod["baseDepth"], mod["shelfDepth"], mod["levels"]
+    uw, ud = mod["uprightSize"]
+    half = depth / 2
+    ys = level_heights(bh, H - 0.22, nlev)
+    for run in g["runs"]:
+        x = run["x"]
+        z0, z1 = run["z"]
+        nb = max(1, round((z1 - z0) / L))
+        with M.frame(T(x, 0, 0), col=C.COL_FIX, zone=run["id"]):
+            M.footprint(run["id"], -half, half, z0 - g["endcap"]["depth"] - 0.02, z1 + g["endcap"]["depth"] + 0.02, "gondola")
+            for b in range(nb):
+                za, zb = z0 + b * L, z0 + (b + 1) * L
+                M.bx(-half + 0.01, half - 0.01, 0.0, bh - 0.004, za + 0.002, zb - 0.002, "gondola_paint", bevel=0.003)
+                M.bx(-0.015, 0.015, bh, H, za + 0.026, zb - 0.026, "gondola_back", bevel=0.002)
+                for s in (-1, 1):
+                    # kick plate + base-deck price rail
+                    M.bx(s * (half - 0.012), s * half, 0.006, bh - 0.04, za + 0.002, zb - 0.002, "gondola_dark", bevel=0.002)
+                    M.bx(s * half, s * (half + 0.012), bh - 0.042, bh, za + 0.004, zb - 0.004, "price_rail", bevel=0.002)
+                    for y in ys[1:]:
+                        xa, xb = s * 0.02, s * (0.02 + sd)
+                        M.bx(xa, xb, y - 0.022, y, za + 0.004, zb - 0.004, "gondola_paint", bevel=0.002)
+                        M.bx(xb, xb + s * 0.012, y - 0.042, y + 0.004, za + 0.006, zb - 0.006, "price_rail", bevel=0.002)
+                    face = run["faces"]["west" if s < 0 else "east"]
+                    bay_no = nb - b  # numbered from the front (entrance) end
+                    levels = [(ys[0], ys[1] - ys[0] - 0.022)] + [
+                        (ys[k], (ys[k + 1] - ys[k] - 0.022) if k + 1 < len(ys) else (H + 0.25 - ys[k])) for k in range(1, len(ys))
+                    ]
+                    with M.frame(T(0, 0, (za + zb) / 2)):
+                        add_shelf(M, f"{face['letter']}{bay_no}", "gondola", face["department"], (s * (0.02 + sd), 0, 0),
+                                  90 * s, L - 0.01, sd, levels, {"run": run["id"]})
+            for j in range(nb + 1):
+                zj = z0 + j * L
+                M.bx(-ud / 2, ud / 2, 0, H, zj - uw / 2, zj + uw / 2, "gondola_paint", bevel=0.004)
+                for s in (-1, 1):
+                    for y in ys[1:]:
+                        M.bx(s * 0.04, s * (0.02 + sd - 0.04), y - 0.075, y - 0.022, zj - 0.0015, zj + 0.0015, "gondola_paint", bevel=0.001)
+            M.bx(-0.05, 0.05, H, H + 0.02, z0, z1, "gondola_paint", bevel=0.004)
+            # end panels
+            for ze, sgn in ((z1, 1), (z0, -1)):
+                M.bx(-half + 0.02, half - 0.02, 0, H, ze, ze + sgn * 0.02, "gondola_paint", bevel=0.004)
+        ec = g["endcap"]
+        for key, ze, yaw in (("front", z1 + 0.02, 0), ("back", z0 - 0.02, 180)):
+            sid = run["endcaps"].get(key)
+            if not sid:
+                continue
+            with M.frame(mul(T(x, 0, ze), RY(yaw)), col=C.COL_FIX, zone=run["id"]):
+                build_endcap(M, sid, half, ec, bh, run["faces"]["west"]["department"])
+
+
+def build_endcap(M: Model, sid, half, ec, bh, dept):
+    d, H = ec["depth"], ec["height"]
+    ys = level_heights(bh, H - 0.25, ec["levels"])
+    M.bx(-half, half, 0, bh - 0.004, 0.0, d, "gondola_paint", bevel=0.003)
+    M.bx(-half + 0.01, half - 0.01, 0.006, bh - 0.04, d - 0.012, d, "gondola_dark", bevel=0.002)
+    M.bx(-half, half, bh - 0.042, bh, d, d + 0.012, "price_rail", bevel=0.002)
+    M.bx(-half, half, bh, H, 0.0, 0.025, "gondola_back", bevel=0.002)
+    for sx in (-1, 1):
+        M.bx(sx * half - 0.025, sx * half + 0.025, 0, H, 0.0, 0.05, "gondola_paint", bevel=0.004)
+    for y in ys[1:]:
+        M.bx(-half + 0.03, half - 0.03, y - 0.022, y, 0.03, d - 0.06, "gondola_paint", bevel=0.002)
+        M.bx(-half + 0.03, half - 0.03, y - 0.042, y + 0.004, d - 0.06, d - 0.048, "price_rail", bevel=0.002)
+    M.bx(-half, half, H, H + 0.26, 0.0, 0.03, "gondola_paint", bevel=0.004)
+    levels = [(ys[k], (ys[k + 1] - ys[k] - 0.022) if k + 1 < len(ys) else H - ys[k]) for k in range(len(ys))]
+    add_shelf(M, sid, "endcap", dept, (0, 0, d - 0.048), 0, 2 * half - 0.06, d - 0.08, levels)
+
+
+# ----------------------------------------------------------------------------------------------
+# wall units
+
+
+def build_wall_units(M: Model):
+    for u in M.layout["wallUnits"]:
+        lo, hi = wall_local(u["wall"], *u["span"])
+        n = max(1, round((hi - lo) / u["module"]))
+        mod = (hi - lo) / n
+        with M.frame(wall_frame(M.layout, u["wall"]), col=C.COL_FIX, zone=u["id"]):
+            M.footprint(u["id"], lo - 0.05, hi + 0.05, 0, u["depth"] + 0.04, u["type"])
+            fn = {"open_multideck": open_multideck, "door_cabinet": door_cabinet, "bread_rack": bread_rack}[u["type"]]
+            fn(M, u, lo, hi, n, mod)
+
+
+def open_multideck(M: Model, u, lo, hi, n, mod):
+    d, h, lev = u["depth"], u["height"], u["levels"]
+    deck = 0.47
+    ys = level_heights(deck, h - 0.5, lev)
+    for side, xe in ((-1, lo), (1, hi)):
+        M.bx(xe, xe + side * 0.05, 0, h, 0, d, "chiller_body", bevel=0.006)
+        M.bx(xe + side * 0.05, xe + side * 0.056, 0.5, h - 0.32, 0.12, d - 0.06, "glass", col=C.COL_GLASS, bevel=0.001)
+    for i in range(n):
+        a, b = lo + i * mod, lo + (i + 1) * mod
+        M.bx(a, b, 0, h, 0.0, 0.06, "chiller_body", bevel=0.003)
+        M.bx(a, b, deck, h - 0.3, 0.06, 0.1, "chiller_interior", bevel=0.003)
+        M.bx(a, b, 0.06, deck - 0.02, 0.1, d - 0.05, "chiller_body", bevel=0.004)
+        M.bx(a, b, 0.006, 0.06, 0.12, d - 0.06, "gondola_dark", bevel=0.002)
+        M.bx(a + 0.003, b - 0.003, deck - 0.02, deck, 0.1, d - 0.08, "chiller_interior", bevel=0.002)
+        M.bx(a, b, 0.06, 0.62, d - 0.08, d - 0.02, "chiller_trim", bevel=0.004)
+        M.bx(a, b, 0.3, 0.36, d - 0.02, d + 0.01, "bumper", bevel=0.008)
+        M.bx(a + 0.01, b - 0.01, 0.62, 0.63, d - 0.16, d - 0.08, "grille_dark", bevel=0.001)
+        M.bx(a + 0.002, b - 0.002, 0.58, 0.62, d - 0.08, d - 0.07, "price_rail", bevel=0.001)
+        if i > 0:
+            M.bx(a - 0.004, a + 0.004, deck, h - 0.3, 0.1, 0.62, "chiller_interior", bevel=0.002)
+        levels = []
+        for k, y in enumerate(ys):
+            if k > 0:
+                sdep = 0.55 - 0.04 * k
+                M.bx(a + 0.01, b - 0.01, y - 0.02, y, 0.1, 0.1 + sdep, "chiller_interior", bevel=0.002)
+                M.bx(a + 0.01, b - 0.01, y - 0.045, y + 0.005, 0.1 + sdep, 0.112 + sdep, "price_rail", bevel=0.002)
+                M.bx(a + 0.02, b - 0.02, y - 0.032, y - 0.02, 0.06 + sdep, 0.085 + sdep, "chiller_led", bevel=0, col=C.COL_EMIT)
+            nxt = ys[k + 1] if k + 1 < len(ys) else h - 0.3
+            levels.append((y, nxt - y - 0.025))
+        # canopy with light
+        M.bx(a, b, h - 0.3, h, 0.06, 0.78, "chiller_body", bevel=0.006)
+        M.bx(a + 0.01, b - 0.01, h - 0.27, h - 0.03, 0.78, 0.795, "chiller_trim", bevel=0.003)
+        M.bx(a + 0.03, b - 0.03, h - 0.306, h - 0.3, 0.55, 0.64, "chiller_led", bevel=0, col=C.COL_EMIT)
+        add_shelf(M, f"{u['shelfPrefix']}{i + 1}", "open_chiller", u["department"], ((a + b) / 2, 0, 0.1 + 0.51), 0, mod - 0.02, 0.5, levels)
+
+
+def door_cabinet(M: Model, u, lo, hi, n, mod):
+    d, h, lev = u["depth"], u["height"], u["levels"]
+    base, head = 0.22, 0.28
+    ys = level_heights(base + 0.02, h - head - 0.4, lev)
+    M.bx(lo, hi, 0, h, 0.0, 0.05, "chiller_interior", bevel=0.003)
+    M.bx(lo, hi, h - head, h, 0.05, d, "chiller_body", bevel=0.006)
+    M.bx(lo + 0.01, hi - 0.01, h - head + 0.03, h - 0.03, d, d + 0.012, "chiller_trim", bevel=0.003)
+    M.bx(lo, hi, 0, base, 0.05, d - 0.02, "chiller_body", bevel=0.004)
+    M.bx(lo, hi, 0.006, base - 0.02, d - 0.02, d, "gondola_dark", bevel=0.002)
+    M.bx(lo, hi, base, base + 0.02, 0.05, d - 0.1, "chiller_interior", bevel=0.002)
+    for side, xe in ((-1, lo), (1, hi)):
+        M.bx(xe, xe + side * 0.05, 0, h, 0.0, d, "chiller_body", bevel=0.006)
+    zf = d - 0.06  # door plane
+    for i in range(n + 1):
+        xb = lo + i * mod
+        M.bx(xb - 0.025, xb + 0.025, base, h - head, zf - 0.02, d, "alu_frame", bevel=0.004)
+        M.bx(xb - 0.01, xb + 0.01, base + 0.1, h - head - 0.05, zf - 0.035, zf - 0.02, "chiller_led", bevel=0, col=C.COL_EMIT)
+    for i in range(n):
+        a, b = lo + i * mod, lo + (i + 1) * mod
+        for y in ys[1:]:
+            M.bx(a + 0.012, b - 0.012, y - 0.02, y, 0.08, zf - 0.08, "chiller_interior", bevel=0.002)
+            M.bx(a + 0.012, b - 0.012, y - 0.042, y + 0.004, zf - 0.08, zf - 0.068, "price_rail", bevel=0.002)
+        # door leaf
+        la, lb = a + 0.027, b - 0.027
+        y0, y1 = base + 0.01, h - head - 0.01
+        M.bx(la, la + 0.04, y0, y1, zf, zf + 0.04, "alu_frame", bevel=0.003)
+        M.bx(lb - 0.04, lb, y0, y1, zf, zf + 0.04, "alu_frame", bevel=0.003)
+        M.bx(la + 0.04, lb - 0.04, y0, y0 + 0.05, zf, zf + 0.04, "alu_frame", bevel=0.003)
+        M.bx(la + 0.04, lb - 0.04, y1 - 0.05, y1, zf, zf + 0.04, "alu_frame", bevel=0.003)
+        M.bx(la + 0.04, lb - 0.04, y0 + 0.05, y1 - 0.05, zf + 0.015, zf + 0.025, "glass", col=C.COL_GLASS, bevel=0.001)
+        hxp = lb - 0.07 if i % 2 == 0 else la + 0.07
+        M.bx(hxp - 0.012, hxp + 0.012, 0.85, 1.55, zf + 0.07, zf + 0.09, "chrome", bevel=0.006, seg=2)
+        for hy in (0.9, 1.5):
+            M.bx(hxp - 0.008, hxp + 0.008, hy - 0.01, hy + 0.01, zf + 0.04, zf + 0.07, "chrome", bevel=0.003)
+        levels = [(ys[k], ((ys[k + 1] if k + 1 < len(ys) else h - head) - ys[k] - 0.025)) for k in range(len(ys))]
+        add_shelf(M, f"{u['shelfPrefix']}{i + 1}", "door_chiller", u["department"], ((a + b) / 2, 0, zf - 0.068), 0, mod - 0.03, zf - 0.16, levels)
+
+
+def bread_rack(M: Model, u, lo, hi, n, mod):
+    d, h, lev = u["depth"], u["height"], u["levels"]
+    tilt = 15
+    ys = [0.32 + k * (h - 0.5) / lev for k in range(lev)]
+    for i in range(n + 1):
+        xb = lo + i * mod
+        M.bx(xb - 0.02, xb + 0.02, 0, h, 0.02, d, "gondola_dark", bevel=0.004)
+    for i in range(n):
+        a, b = lo + i * mod, lo + (i + 1) * mod
+        M.bx(a, b, 0.1, h, 0.0, 0.018, "wood_veneer", bevel=0.003)
+        M.bx(a + 0.02, b - 0.02, 0, 0.1, 0.04, d - 0.02, "gondola_dark", bevel=0.003)
+        M.bx(a, b, h - 0.12, h, 0.018, 0.06, "wood_veneer", bevel=0.004)
+        sdep = d - 0.06
+        for y in ys:
+            with M.frame(mul(T((a + b) / 2, y, 0.03 + sdep / 2), RX(tilt))):
+                M.box((0, 0, 0), (mod - 0.05, 0.018, sdep), "wood_veneer", bevel=0.003)
+                M.box((0, 0.025, sdep / 2 + 0.006), (mod - 0.05, 0.05, 0.012), "chrome", bevel=0.004)
+        levels = [(y - math.sin(math.radians(tilt)) * sdep / 2, 0.3) for y in ys]
+        add_shelf(M, f"{u['shelfPrefix']}{i + 1}", "bread_rack", u["department"], ((a + b) / 2, 0, d), 0, mod - 0.05, sdep, levels, {"tilt": tilt})
+
+
+# ----------------------------------------------------------------------------------------------
+# produce island, bread island
+
+
+def build_produce(M: Model):
+    p = M.layout.get("produceIsland")
+    if not p:
+        return
+    th = p["tableHeight"]
+    cw, ch, cd = p["crate"]
+    tilt = p["tilt"]
+    for ti, t in enumerate(p["tables"]):
+        cx, cz = t["center"]
+        sx, sz = t["size"]
+        yaw = -90 if t["facing"] == "west" else 90 if t["facing"] == "east" else 0 if t["facing"] == "south" else 180
+        Lt, Dt = (sz, sx) if yaw in (90, -90) else (sx, sz)
+        with M.frame(mul(T(cx, 0, cz), RY(yaw)), col=C.COL_FIX, zone="produce_island"):
+            M.footprint(f"PT{ti + 1}", -Lt / 2, Lt / 2, -Dt / 2, Dt / 2 + 0.02, "produce_table")
+            M.bx(-Lt / 2 + 0.06, Lt / 2 - 0.06, 0, 0.08, -Dt / 2 + 0.06, Dt / 2 - 0.06, "gondola_dark", bevel=0.003)
+            M.bx(-Lt / 2, Lt / 2, 0.08, th, -Dt / 2, Dt / 2, "wood_veneer", bevel=0.006, seg=2)
+            M.bx(-Lt / 2 - 0.005, Lt / 2 + 0.005, th, th + 0.02, -Dt / 2 - 0.005, Dt / 2 + 0.005, "plastic_dark", bevel=0.004)
+            M.bx(-Lt / 2, Lt / 2, th - 0.06, th, Dt / 2 + 0.005, Dt / 2 + 0.02, "price_rail", bevel=0.002)
+            ncr = int(Lt / cw + 1e-6)
+            levels = []
+            for tier in range(p["tiers"]):
+                zc = Dt / 2 - cd / 2 - tier * cd - 0.01
+                ybase = th + 0.02 + tier * 0.2
+                if tier > 0:
+                    M.bx(-Lt / 2, Lt / 2, th + 0.02, ybase, zc - cd / 2, zc + cd / 2, "wood_veneer", bevel=0.004)
+                sa = math.sin(math.radians(tilt))
+                ca = math.cos(math.radians(tilt))
+                yc = ybase + ch / 2 * ca + cd / 2 * sa + 0.002
+                for i in range(ncr):
+                    xc = -Lt / 2 + cw / 2 + i * cw + (Lt - ncr * cw) / 2
+                    M.bx(xc - cw / 2 + 0.01, xc + cw / 2 - 0.01, ybase, ybase + 2 * cd / 2 * sa, zc - cd / 2, zc - cd / 2 + 0.05, "gondola_dark", bevel=0.002)
+                    with M.frame(mul(T(xc, yc, zc), RX(tilt))):
+                        crate(M, cw - 0.006, ch, cd - 0.004)
+                levels.append((ybase, 0.25))
+            add_shelf(M, f"{p['shelfPrefix']}{ti + 1}", "produce_table", p["department"], (0, 0, Dt / 2), 0, Lt, Dt, levels,
+                      {"tilt": tilt, "slots": ncr, "crate": [cw, ch, cd]})
+
+
+def crate(M: Model, w, h, d):
+    t = 0.008
+    M.box((0, -h / 2 + t / 2, 0), (w - 2 * t, t, d - 2 * t), "crate_plastic", bevel=0.002)
+    for s in (-1, 1):
+        M.box((s * (w / 2 - t / 2), 0, 0), (t, h, d), "crate_plastic", bevel=0.002)
+    M.box((0, 0, -(d / 2 - t / 2)), (w - 2 * t, h, t), "crate_plastic", bevel=0.002)
+    fh = h * 0.6
+    M.box((0, -h / 2 + fh / 2, d / 2 - t / 2), (w - 2 * t, fh, t), "crate_plastic", bevel=0.002)
+
+
+def build_bread_island(M: Model):
+    b = M.layout.get("breadIsland")
+    if not b:
+        return
+    d, h, lev, tilt = b["depth"], b["height"], b["levels"], b["tilt"]
+    ys = [0.3 + k * (h - 0.42) / lev for k in range(lev)]
+    for ri, r in enumerate(b["racks"]):
+        cx, cz = r["center"]
+        L = r["length"]
+        with M.frame(mul(T(cx, 0, cz), RY(r["yaw"])), col=C.COL_FIX, zone="bread_island"):
+            M.footprint(f"BI{ri + 1}", -L / 2 - 0.03, L / 2 + 0.03, -d / 2, d / 2, "bread_rack")
+            for xe in (-L / 2, 0.0, L / 2):
+                for ze in (-d / 2 + 0.02, 0.0, d / 2 - 0.02):
+                    M.bx(xe - 0.02, xe + 0.02, 0, h if ze == 0.0 else 0.12 + (h - 0.12) * 0.25, ze - 0.02, ze + 0.02, "gondola_dark", bevel=0.004)
+                M.bx(xe - 0.02, xe + 0.02, 0.06, 0.1, -d / 2, d / 2, "gondola_dark", bevel=0.004)
+            M.bx(-L / 2, L / 2, 0.12, h, -0.009, 0.009, "wood_veneer", bevel=0.003)
+            M.bx(-L / 2 - 0.02, L / 2 + 0.02, h, h + 0.03, -0.05, 0.05, "wood_veneer", bevel=0.005)
+            sdep = d / 2 - 0.05
+            for side in (1, -1):
+                for y in ys:
+                    with M.frame(mul(mul(T(0, y, side * (0.015 + sdep / 2)), RY(0 if side > 0 else 180)), RX(tilt))):
+                        M.box((0, 0, 0), (L - 0.06, 0.018, sdep), "wood_veneer", bevel=0.003)
+                        M.box((0, 0.025, sdep / 2 + 0.006), (L - 0.06, 0.05, 0.012), "chrome", bevel=0.004)
+                levels = [(y - math.sin(math.radians(tilt)) * sdep / 2, 0.3) for y in ys]
+                sid = f"{b['shelfPrefix']}{2 * ri + (1 if side > 0 else 2)}"
+                add_shelf(M, sid, "bread_rack", b["department"], (0, 0, side * (d / 2)), 0 if side > 0 else 180, L - 0.06, sdep, levels, {"tilt": tilt})
+
+
+# ----------------------------------------------------------------------------------------------
+# checkouts
+
+
+def build_checkouts(M: Model):
+    c = M.layout["checkouts"]
+    cl, cwid, chh = c["counter"]["length"], c["counter"]["width"], c["counter"]["height"]
+    z0, z1 = c["z"]
+    zc = (z0 + z1) / 2
+    hl, hw = cl / 2, cwid / 2
+    flip = 1 if c.get("cashierSide", "west") == "west" else -1
+    lanes = c["lanes"]
+    for li, lane in enumerate(lanes):
+        with M.frame(mul(T(lane["x"], 0, zc), RY(0 if flip > 0 else 180)), col=C.COL_FIX, zone="checkouts"):
+            M.footprint(lane["id"], -hw - 0.7, hw, -hl, hl, "checkout")
+            M.bx(-hw + 0.03, hw - 0.03, 0, 0.1, -hl + 0.03, hl - 0.03, "gondola_dark", bevel=0.003)
+            M.bx(-hw, hw, 0.1, chh - 0.02, -hl, hl, "checkout_body", bevel=0.006, seg=2)
+            M.bx(-hw - 0.01, hw + 0.01, chh - 0.02, chh, -hl - 0.01, hl + 0.01, "brushed_steel", bevel=0.004)
+            # belt section
+            M.bx(-0.06, 0.4, chh - 0.004, chh + 0.006, -hl + 0.03, 0.05, "rubber_belt", bevel=0.003)
+            for xg in (-0.08, 0.42):
+                M.bx(xg - 0.012, xg + 0.012, chh, chh + 0.04, -hl + 0.02, 0.06, "brushed_steel", bevel=0.004)
+            M.cyl((0.17, chh, 0.05), 0.02, 0.46, "brushed_steel", axis="x", seg=12)
+            M.cyl((0.17, chh, -hl + 0.03), 0.02, 0.46, "brushed_steel", axis="x", seg=12)
+            # order divider stick lying on the belt
+            M.box((0.17, chh + 0.025, -0.45), (0.38, 0.04, 0.04), "plastic_dark", bevel=0.006, rot=RY(8))
+            # flatbed scanner + tower
+            M.bx(0.0, 0.36, chh - 0.002, chh + 0.004, 0.12, 0.44, "plastic_dark", bevel=0.003)
+            M.bx(0.03, 0.33, chh + 0.004, chh + 0.006, 0.15, 0.41, "glass_dark", bevel=0.001, col=C.COL_GLASS)
+            M.bx(-0.22, -0.04, chh, chh + 0.24, 0.16, 0.4, "plastic_dark", bevel=0.01, seg=2)
+            M.bx(-0.04, -0.034, chh + 0.04, chh + 0.2, 0.19, 0.37, "glass_dark", bevel=0.002, col=C.COL_GLASS)
+            # cashier monitor and customer display
+            M.cyl((-0.33, chh + 0.2, 0.65), 0.018, 0.4, "brushed_steel", seg=10)
+            with M.frame(mul(T(-0.33, chh + 0.42, 0.65), RY(-90))):
+                M.box((0, 0, 0), (0.36, 0.26, 0.035), "plastic_dark", bevel=0.006)
+                M.box((0, 0.005, 0.018), (0.32, 0.2, 0.002), "screen_glow", bevel=0, col=C.COL_EMIT)
+            with M.frame(mul(mul(T(-0.33, chh + 0.66, 0.65), RY(90)), RX(-8))):
+                M.box((0, 0, 0), (0.24, 0.15, 0.03), "plastic_dark", bevel=0.006)
+                M.box((0, 0.004, 0.0155), (0.21, 0.12, 0.002), "screen_glow", bevel=0, col=C.COL_EMIT)
+            M.bx(-0.42, -0.14, chh, chh + 0.025, 0.72, 0.86, "plastic_dark", bevel=0.004)
+            # card terminal (customer side)
+            M.cyl((0.4, chh + 0.08, 0.5), 0.012, 0.16, "brushed_steel", seg=8)
+            with M.frame(mul(mul(T(0.4, chh + 0.18, 0.5), RY(90)), RX(-35))):
+                M.box((0, 0, 0), (0.08, 0.16, 0.035), "plastic_dark", bevel=0.008, seg=2)
+                M.box((0, 0.035, 0.018), (0.06, 0.06, 0.002), "screen_glow", bevel=0, col=C.COL_EMIT)
+            # bagging end rail
+            M.tube((-hw + 0.05, chh + 0.25, hl - 0.03), (hw - 0.05, chh + 0.25, hl - 0.03), 0.01, "chrome")
+            for xs in (-hw + 0.05, hw - 0.05):
+                M.tube((xs, chh, hl - 0.03), (xs, chh + 0.25, hl - 0.03), 0.01, "chrome")
+            # lane light pole with number
+            M.cyl((hw - 0.05, chh + 0.7, -hl + 0.05), 0.025, 1.4, "brushed_steel", seg=12)
+            with M.frame(T(hw - 0.05, chh + 1.5, -hl + 0.05), col=C.COL_PROPS, zone="checkout_signs"):
+                M.box((0, 0, 0), (0.24, 0.24, 0.24), "sign_panel", bevel=0.01, seg=2)
+                for yaw in (0, 90, 180, 270):
+                    with M.frame(RY(yaw)):
+                        M.text((0, 0, 0.1215), str(li + 1), 0.15, "sign_text")
+            # cashier chair
+            with M.frame(T(-hw - 0.4, 0, 0.55), col=C.COL_PROPS, zone="checkouts_props"):
+                M.cyl((0, 0.015, 0), 0.26, 0.03, "gondola_dark", seg=16)
+                M.cyl((0, 0.3, 0), 0.025, 0.55, "chrome", seg=10)
+                M.cyl((0, 0.6, 0), 0.21, 0.07, "seat_fabric", seg=20)
+                M.box((-0.19, 0.85, 0), (0.05, 0.34, 0.36), "seat_fabric", bevel=0.02, seg=2)
+            # lane barrier towards the next cashier
+            if li < len(lanes) - 1:
+                bx = hw + (abs(lanes[li + 1]["x"] - lane["x"]) - cwid - 0.7)
+                for y in (0.45, 0.9):
+                    M.tube((bx, y, -hl), (bx, y, hl - 0.6), 0.016, "chrome", col=C.COL_PROPS, zone="checkouts_props")
+                for zz in (-hl, hl - 0.6):
+                    M.tube((bx, 0.0, zz), (bx, 0.92, zz), 0.022, "chrome", col=C.COL_PROPS, zone="checkouts_props")
+
+
+# ----------------------------------------------------------------------------------------------
+# ceiling, wall details, floor markings, signs
+
+
+def build_ceiling(M: Model):
+    c = M.layout["ceiling"]
+    H = M.layout["hall"]["height"]
+    ll = c["lightLines"]
+    w, hh = ll["profile"]
+    y = ll["y"]
+    with M.frame(col=C.COL_FIX, zone="lights"):
+        for line in ll["lines"]:
+            (xa, za), (xb, zb) = line["from"], line["to"]
+            if abs(za - zb) > abs(xa - xb):
+                x0, x1, z0, z1 = xa - w / 2, xa + w / 2, min(za, zb), max(za, zb)
+                pts = [(xa, z) for z in frange(z0 + 0.3, z1 - 0.3, 2.4)]
+            else:
+                x0, x1, z0, z1 = min(xa, xb), max(xa, xb), za - w / 2, za + w / 2
+                pts = [(x, za) for x in frange(x0 + 0.3, x1 - 0.3, 2.4)]
+            M.bx(x0, x1, y, y + hh, z0, z1, "light_housing", bevel=0.004)
+            M.bx(x0 + 0.008, x1 - 0.008, y - 0.004, y, z0 + 0.008, z1 - 0.008, "led_diffuser", bevel=0, col=C.COL_EMIT)
+            for px, pz in pts:
+                M.cyl((px, (y + hh + H) / 2, pz), 0.0015, H - y - hh, "chrome", seg=6)
+    with M.frame(col=C.COL_ARCH, zone="ceiling_vents"):
+        s = c["diffusers"]["size"]
+        for x, z in c["diffusers"]["positions"]:
+            for k, f in enumerate((1.0, 0.8, 0.6, 0.4, 0.2)):
+                hs = s * f / 2
+                M.bx(x - hs, x + hs, H - 0.012 * (k + 1), H - 0.012 * k, z - hs, z + hs, "vent_grille", bevel=0.002)
+
+
+def frange(a, b, step):
+    out = []
+    v = a
+    while v <= b + 1e-6:
+        out.append(v)
+        v += step
+    return out or [(a + b) / 2]
+
+
+def build_wall_details(M: Model):
+    wd = M.layout.get("wallDetails", {})
+    for g in wd.get("returnGrilles", []):
+        c = wall_local(g["wall"], g["center"])
+        gw, gh = g["size"]
+        y = g["y"]
+        with M.frame(wall_frame(M.layout, g["wall"]), col=C.COL_ARCH, zone="wall_details"):
+            M.bx(c - gw / 2, c + gw / 2, y - gh / 2, y + gh / 2, 0, 0.004, "grille_dark", bevel=0)
+            for x0, x1, y0, y1 in ((c - gw / 2, c + gw / 2, y + gh / 2 - 0.03, y + gh / 2), (c - gw / 2, c + gw / 2, y - gh / 2, y - gh / 2 + 0.03),
+                                   (c - gw / 2, c - gw / 2 + 0.03, y - gh / 2, y + gh / 2), (c + gw / 2 - 0.03, c + gw / 2, y - gh / 2, y + gh / 2)):
+                M.bx(x0, x1, y0, y1, 0, 0.025, "vent_grille", bevel=0.003)
+            n = 7
+            for i in range(n):
+                yy = y - gh / 2 + 0.03 + (i + 0.5) * (gh - 0.06) / n
+                M.box((c, yy, 0.014), (gw - 0.06, 0.004, 0.026), "vent_grille", bevel=0.001, rot=RX(-35))
+    for e in wd.get("fireExtinguishers", []):
+        c = wall_local(e["wall"], e["center"])
+        with M.frame(wall_frame(M.layout, e["wall"]), col=C.COL_PROPS, zone="wall_details"):
+            M.bx(c - 0.06, c + 0.06, 0.95, 1.1, 0, 0.012, "gondola_dark", bevel=0.002)
+            M.bx(c - 0.02, c + 0.02, 1.0, 1.04, 0.012, 0.09, "gondola_dark", bevel=0.002)
+            M.cyl((c, 0.85, 0.1), 0.075, 0.5, "extinguisher_red", seg=24)
+            M.cyl((c, 1.115, 0.1), 0.06, 0.03, "extinguisher_red", seg=20)
+            M.cyl((c, 1.15, 0.1), 0.018, 0.05, "gondola_dark", seg=10)
+            M.box((c, 1.19, 0.11), (0.03, 0.04, 0.12), "chrome", bevel=0.005)
+            M.box((c, 1.235, 0.08), (0.025, 0.012, 0.13), "extinguisher_red", bevel=0.004, rot=RX(-12))
+            M.tube((c + 0.03, 1.17, 0.14), (c + 0.085, 0.7, 0.16), 0.009, "rubber_black")
+            M.bx(c - 0.11, c + 0.11, 1.75, 2.05, 0, 0.004, "extinguisher_red", bevel=0.002)
+            M.text((c, 1.95, 0.0045), "O'T", 0.06, "sign_text")
+            M.text((c, 1.85, 0.0045), "O'CHIRGICH", 0.03, "sign_text", max_width=0.19)
+            M.footprint(f"ext@{e['wall']}{e['center']}", c - 0.12, c + 0.12, 0, 0.2, "wall_prop")
+
+
+def build_floor_markings(M: Model):
+    fm = M.layout.get("floorMarkings", {})
+    dw = fm.get("width", 0.08)
+    with M.frame(col=C.COL_PROPS, zone="floor_marks"):
+        for it in fm.get("items", []):
+            (xa, za), (xb, zb) = it["from"], it["to"]
+            w = it.get("width", dw)
+            L = math.hypot(xb - xa, zb - za)
+            ang = math.degrees(math.atan2(-(zb - za), xb - xa))
+            with M.frame(mul(T((xa + xb) / 2, 0, (za + zb) / 2), RY(ang))):
+                if it["kind"] == "hatched":
+                    n = max(2, int(L / 0.1))
+                    seg = L / n
+                    for i in range(n):
+                        M.box((-L / 2 + (i + 0.5) * seg, 0.0012, 0), (seg - 0.002, 0.0016, w), "safety_yellow" if i % 2 == 0 else "safety_black", bevel=0)
+                else:
+                    M.box((0, 0.0012, 0), (L, 0.0016, w), "safety_yellow", bevel=0)
+
+
+def build_signs(M: Model):
+    s = M.layout["signs"]
+    sx, sy, sz = s["size"]
+    yc = s["bottomY"] + sy / 2
+    H = M.layout["hall"]["height"]
+    depts = {d["id"]: d for d in M.layout["departments"]}
+    for it in s["items"]:
+        d = depts[it["department"]]
+        x, z = it["pos"]
+        with M.frame(mul(T(x, yc, z), RY(it.get("yaw", 0))), col=C.COL_PROPS, zone="signs"):
+            M.box((0, 0, 0), (sx, sy, sz), "sign_panel", bevel=0.006, seg=2)
+            M.box((0, -sy / 2 + 0.03, 0), (sx + 0.004, 0.05, sz + 0.004), "sign_accent", bevel=0.004)
+            for yaw in (0, 180):
+                with M.frame(RY(yaw)):
+                    M.text((0, 0.05, sz / 2 + 0.002), d["name"]["uz"].upper(), 0.15, "sign_text", max_width=sx - 0.2)
+                    M.text((0, -0.095, sz / 2 + 0.002), d["name"]["ru"], 0.06, "sign_text", max_width=sx - 0.3)
+            for cxs in (-sx / 2 + 0.15, sx / 2 - 0.15):
+                M.cyl((cxs, (sy / 2 + (H - yc)) / 2, 0), 0.0015, H - yc - sy / 2, "chrome", seg=6)
+                M.cyl((cxs, sy / 2 + 0.01, 0), 0.006, 0.02, "chrome", seg=8)
+
+
+# ----------------------------------------------------------------------------------------------
+# carts and baskets
+
+
+def cart(M: Model):
+    """Shopping cart, local: length along Z (handle at -Z), width X, wheels on the floor."""
+    tr = 0.011
+    for x in (-0.2, 0.2):
+        for z in (-0.36, 0.38):
+            M.cyl((x, 0.055, z), 0.05, 0.028, "rubber_black", axis="x", seg=14)
+            M.box((x, 0.11, z), (0.04, 0.06, 0.05), "chrome", bevel=0.004)
+        M.tube((x, 0.14, -0.42), (x, 0.14, 0.44), tr, "chrome")
+        M.tube((x, 0.14, -0.42), (x * 1.15, 0.93, -0.5), tr, "chrome")
+    M.tube((-0.2, 0.14, 0.44), (0.2, 0.14, 0.44), tr, "chrome")
+    M.box((0, 0.2, 0.03), (0.4, 0.006, 0.72), "wire_mesh", bevel=0)
+    # basket
+    yb, yt = 0.5, 0.92
+    M.box((0, yb, 0.0), (0.48, 0.006, 0.88), "wire_mesh", bevel=0)
+    for s in (-1, 1):
+        M.box((s * 0.26, (yb + yt) / 2, 0.0), (0.006, yt - yb, 0.92), "wire_mesh", bevel=0)
+    M.box((0, (yb + yt) / 2, 0.46), (0.52, yt - yb, 0.006), "wire_mesh", bevel=0)
+    M.box((0, (yb + yt) / 2 + 0.02, -0.46), (0.52, yt - yb - 0.04, 0.006), "wire_mesh", bevel=0)
+    for (a, b) in (((-0.26, yt, -0.46), (0.26, yt, -0.46)), ((-0.26, yt, 0.46), (0.26, yt, 0.46)),
+                   ((-0.26, yt, -0.46), (-0.26, yt, 0.46)), ((0.26, yt, -0.46), (0.26, yt, 0.46)),
+                   ((-0.26, yb, -0.46), (-0.26, yb, 0.46)), ((0.26, yb, -0.46), (0.26, yb, 0.46))):
+        M.tube(a, b, 0.006, "chrome")
+    # handle
+    M.tube((-0.25, 1.0, -0.55), (0.25, 1.0, -0.55), 0.017, "plastic_grip", seg=12)
+    for s in (-1, 1):
+        M.tube((s * 0.26, yt, -0.46), (s * 0.25, 1.0, -0.55), 0.01, "chrome")
+
+
+def basket(M: Model):
+    """Hand basket, local: centred on X/Z, bottom at y=0."""
+    w, h, d = 0.45, 0.25, 0.32
+    M.box((0, 0.006, 0), (w - 0.03, 0.012, d - 0.03), "basket_plastic", bevel=0.004)
+    for s in (-1, 1):
+        M.box((s * (w / 2 - 0.004), h / 2, 0), (0.008, h - 0.03, d), "basket_slots", bevel=0.002)
+        M.box((0, h / 2, s * (d / 2 - 0.004)), (w, h - 0.03, 0.008), "basket_slots", bevel=0.002)
+        M.box((s * (w / 2 - 0.006), h - 0.015, 0), (0.014, 0.03, d + 0.004), "basket_plastic", bevel=0.004)
+        M.box((0, h - 0.015, s * (d / 2 - 0.006)), (w + 0.004, 0.03, 0.014), "basket_plastic", bevel=0.004)
+        M.box((s * (w / 2 - 0.006), 0.015, 0), (0.014, 0.03, d), "basket_plastic", bevel=0.004)
+        M.tube((-0.16, h + 0.004, s * 0.11), (0.16, h + 0.004, s * 0.11), 0.007, "plastic_grip", seg=8)
+
+
+def build_carts_baskets(M: Model):
+    c = M.layout.get("carts", {})
+    with M.frame(col=C.COL_PROPS, zone="carts"):
+        cor = c.get("corral")
+        if cor:
+            (x0, x1), (z0, z1) = cor["rect"]["x"], cor["rect"]["z"]
+            rows, per = cor["rows"], cor["perRow"]
+            M.footprint("cart_corral", x0, x1, z0, z1, "carts")
+            for r in range(rows):
+                zr = z0 + (r + 0.5) * (z1 - z0) / rows
+                for i in range(per):
+                    xc = x0 + 0.55 + i * 0.26
+                    with M.frame(mul(T(xc, 0.002 * i, zr), RY(cor.get("yaw", 90)))):
+                        cart(M)
+            for zr in (z0, z1):
+                M.tube((x0, 0.85, zr), (x1, 0.85, zr), 0.02, "brushed_steel", seg=10)
+                for xr in (x0, x1):
+                    M.tube((xr, 0, zr), (xr, 0.86, zr), 0.025, "brushed_steel", seg=10)
+        for i, lc in enumerate(c.get("loose", [])):
+            x, z = lc["pos"]
+            with M.frame(mul(T(x, 0, z), RY(lc.get("yaw", 0)))):
+                cart(M)
+            M.footprint(f"cart{i}", x - 0.5, x + 0.5, z - 0.5, z + 0.5, "cart")
+    b = M.layout.get("baskets", {})
+    with M.frame(col=C.COL_PROPS, zone="baskets"):
+        for i, st in enumerate(b.get("stacks", [])):
+            x, z = st["pos"]
+            with M.frame(mul(T(x, 0, z), RY(st.get("yaw", 0)))):
+                M.box((0, 0.03, 0), (0.5, 0.06, 0.37), "gondola_dark", bevel=0.006)
+                for k in range(st["count"]):
+                    with M.frame(T(0, 0.06 + 0.035 * k, 0)):
+                        basket(M)
+            M.footprint(f"baskets{i}", x - 0.25, x + 0.25, z - 0.19, z + 0.19, "baskets")
+        for lb in b.get("loose", []):
+            x, z = lb["pos"]
+            with M.frame(mul(T(x, 0, z), RY(lb.get("yaw", 0)))):
+                basket(M)
+
+
+def build_helpers(M: Model):
+    L = M.layout
+    sp = L["spawn"]
+    M.helper("SPAWN", tuple(sp["pos"]), yaw=yaw_to(sp["pos"], sp["target"]), props={"havas_kind": "spawn"})
+    for v in L["cameras"]["views"]:
+        M.helper(f"CAM_{v['id']}", tuple(v["pos"]), yaw=yaw_to(v["pos"], v["target"]), props={"havas_kind": "camera", "havas_target": v["target"]})
+
+
+def yaw_to(p, t):
+    """Yaw (deg) so that local +Z points from p towards t (horizontal)."""
+    return math.degrees(math.atan2(t[0] - p[0], t[2] - p[2]))
+
+
+# ----------------------------------------------------------------------------------------------
+
+
+def build(layout: dict) -> Model:
+    M = Model(layout)
+    build_arch(M)
+    build_vestibule(M)
+    build_gondolas(M)
+    build_wall_units(M)
+    build_produce(M)
+    build_bread_island(M)
+    build_checkouts(M)
+    build_ceiling(M)
+    build_wall_details(M)
+    build_floor_markings(M)
+    build_signs(M)
+    build_carts_baskets(M)
+    build_helpers(M)
+    return M
+
+
+# ----------------------------------------------------------------------------------------------
+# stats + validation
+
+
+def part_tris(p):
+    if p["kind"] == "box":
+        s = p["seg"]
+        return 12 + 24 * s + 8 * s * s
+    if p["kind"] == "cyl":
+        return 4 * p["seg"] - 4
+    if p["kind"] == "text":
+        return 60 * len(p["text"].replace(" ", ""))
+    return 0
+
+
+def part_corners(p):
+    if p["kind"] == "box":
+        sx, sy, sz = p["size"]
+    elif p["kind"] == "cyl":
+        sx, sy, sz = 2 * p["radius"], p["length"], 2 * p["radius"]
+    else:
+        sx, sy, sz = 0.6 * p["height"] * len(p["text"]), p["height"], 0.01
+    return [apply(p["m"], (x * sx / 2, y * sy / 2, z * sz / 2)) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+
+
+def aabb(p):
+    cs = part_corners(p)
+    return [(min(c[i] for c in cs), max(c[i] for c in cs)) for i in range(3)]
+
+
+def stats(M: Model) -> dict:
+    chunks = {}
+    tris = {}
+    for p in M.parts:
+        key = (p["col"], p["zone"], p["mat"])
+        chunks[key] = chunks.get(key, 0) + 1
+        tris[p["col"]] = tris.get(p["col"], 0) + part_tris(p)
+    return {
+        "parts": len(M.parts),
+        "objects": len(chunks),
+        "materials": sorted({p["mat"] for p in M.parts}),
+        "tris_by_collection": tris,
+        "tris_total": sum(tris.values()),
+        "shelves": len(M.shelves),
+        "helpers": len(M.helpers),
+        "unbevelled_boxes": sum(1 for p in M.parts if p["kind"] == "box" and p["bevel"] <= 0),
+    }
+
+
+SHELF_ID = re.compile(r"^[A-Z]{1,2}\d{1,2}$")
+REQUIRED_DEPTS = {"produce", "bread", "dairy", "meat", "grocery", "drinks", "sweets", "tea_coffee", "household"}
+REQUIRED_VIEWS = ["entrance", "produce", "dairy", "aisle", "checkout"]
+# decals, glass, light diffusers and large architectural slabs are intentionally unbevelled
+NO_BEVEL_OK = {"floor_tile", "ceiling_tile", "shell", "exterior_paving", "wall_paint", "led_diffuser", "chiller_led", "screen_glow",
+               "safety_yellow", "safety_black", "grille_dark", "wire_mesh"}
+
+
+def validate(M: Model):
+    L = M.layout
+    errors, warnings = [], []
+    h = L["hall"]
+    hx, hz = h["width"] / 2, h["depth"] / 2
+    if not 3.5 <= h["height"] <= 4.5:
+        errors.append(f"ceiling height {h['height']} outside 3.5-4.5 m")
+    g = L["gondolas"]
+    if not 1.8 <= g["module"]["height"] <= 2.0:
+        errors.append(f"gondola height {g['module']['height']} outside 1.8-2.0 m")
+    runs = sorted(g["runs"], key=lambda r: r["x"])
+    half = g["module"]["depth"] / 2
+    for a, b in zip(runs, runs[1:]):
+        gap = (b["x"] - half) - (a["x"] + half)
+        if not 1.8 - 1e-6 <= gap <= 2.2 + 1e-6:
+            errors.append(f"aisle {a['id']}-{b['id']} is {gap:.2f} m (need 1.8-2.2)")
+    if len(runs) != 7:
+        warnings.append(f"{len(runs)} gondola runs (plan says 7)")
+
+    depts = {d["id"] for d in L["departments"]}
+    if depts != REQUIRED_DEPTS:
+        errors.append(f"departments mismatch: missing {REQUIRED_DEPTS - depts}, extra {depts - REQUIRED_DEPTS}")
+    for d in L["departments"]:
+        if not d.get("name", {}).get("uz") or not d.get("name", {}).get("ru"):
+            errors.append(f"department {d['id']} needs uz and ru names")
+    ids = [s["id"] for s in M.shelves]
+    dup = {i for i in ids if ids.count(i) > 1}
+    if dup:
+        errors.append(f"duplicate shelf ids: {sorted(dup)}")
+    bad = [i for i in ids if not SHELF_ID.match(i)]
+    if bad:
+        errors.append(f"bad shelf ids: {bad[:10]}")
+    for d in depts:
+        if not any(s["department"] == d for s in M.shelves):
+            errors.append(f"department {d} has no shelves")
+        if not any(s["department"] == d for s in L["signs"]["items"]):
+            errors.append(f"department {d} has no hanging sign")
+    if L["signs"]["bottomY"] < 2.3:
+        errors.append("signs hang lower than 2.3 m")
+    if L["signs"]["bottomY"] + L["signs"]["size"][1] >= L["ceiling"]["lightLines"]["y"]:
+        errors.append("signs reach into the light line height")
+
+    # footprints: inside hall and not overlapping each other
+    fps = M.footprints
+    for f in fps:
+        if f["x"][0] < -hx - 1e-6 or f["x"][1] > hx + 1e-6 or f["z"][0] < -hz - 1e-6 or f["z"][1] > hz + 1e-6:
+            errors.append(f"{f['id']} footprint outside hall: x{f['x']} z{f['z']}")
+    for i in range(len(fps)):
+        for j in range(i + 1, len(fps)):
+            a, b = fps[i], fps[j]
+            ox = min(a["x"][1], b["x"][1]) - max(a["x"][0], b["x"][0])
+            oz = min(a["z"][1], b["z"][1]) - max(a["z"][0], b["z"][0])
+            if ox > 0.01 and oz > 0.01:
+                if {a["kind"], b["kind"]} <= {"produce_table"} or {a["kind"], b["kind"]} <= {"bread_rack"}:
+                    continue
+                errors.append(f"overlap: {a['id']} and {b['id']} ({ox:.2f} x {oz:.2f} m)")
+
+    cams = L["cameras"]
+    if not 65 <= cams["fov"] <= 70:
+        errors.append(f"camera fov {cams['fov']} outside 65-70")
+    if [v["id"] for v in cams["views"]] != REQUIRED_VIEWS:
+        errors.append(f"camera views must be {REQUIRED_VIEWS}")
+    pts = [("spawn", L["spawn"]["pos"])] + [(v["id"], v["pos"]) for v in cams["views"]]
+    for name, p in pts:
+        if abs(p[1] - cams["eyeHeight"]) > 1e-6:
+            errors.append(f"{name}: eye height {p[1]} != {cams['eyeHeight']}")
+        if not (-hx < p[0] < hx and -hz < p[2] < hz):
+            errors.append(f"{name}: outside hall")
+        for f in fps:
+            if f["x"][0] - 0.25 < p[0] < f["x"][1] + 0.25 and f["z"][0] - 0.25 < p[2] < f["z"][1] + 0.25:
+                errors.append(f"{name}: camera within 0.25 m of {f['id']}")
+
+    st = stats(M)
+    bad_bevel = sorted({p["mat"] for p in M.parts if p["kind"] == "box" and p["bevel"] <= 0 and p["mat"] not in NO_BEVEL_OK})
+    if bad_bevel:
+        warnings.append(f"unbevelled boxes with materials {bad_bevel}")
+    static_tris = sum(v for k, v in st["tris_by_collection"].items() if k != C.COL_DYN)
+    if static_tris > 400_000:
+        warnings.append(f"static scene ~{static_tris} tris (budget 600k incl. products)")
+    return errors, warnings
+
+
+# ----------------------------------------------------------------------------------------------
+# plan image (optional, needs Pillow) -- for humans and for checking the layout without Blender
+
+COL_COLORS = {
+    C.COL_ARCH: (150, 150, 150),
+    C.COL_FIX: (70, 110, 160),
+    C.COL_PROPS: (190, 120, 60),
+    C.COL_EMIT: (240, 220, 80),
+    C.COL_GLASS: (120, 200, 210),
+}
+
+
+def draw_plan(M: Model, path: str, ppm: int = 40):
+    from PIL import Image, ImageDraw  # noqa: PLC0415
+
+    h = M.layout["hall"]
+    hx, hz = h["width"] / 2, h["depth"] / 2
+    pad = 1.5
+    Wp, Hp = int((2 * hx + 2 * pad) * ppm), int((2 * hz + 2 * pad) * ppm)
+    img = Image.new("RGB", (Wp, Hp), (250, 250, 248))
+    dr = ImageDraw.Draw(img)
+
+    def P(x, z):
+        return ((x + hx + pad) * ppm, (z + hz + pad) * ppm)
+
+    for p in M.parts:
+        if p["zone"] in ("floor", "ceiling", "exterior", "ceiling_vents") or p["col"] == C.COL_EMIT:
+            continue
+        bb = aabb(p)
+        if bb[1][0] > 2.3:  # overhead items drawn as outlines
+            dr.rectangle([P(bb[0][0], bb[2][0]), P(bb[0][1], bb[2][1])], outline=(220, 200, 60))
+            continue
+        dr.rectangle([P(bb[0][0], bb[2][0]), P(bb[0][1], bb[2][1])], fill=COL_COLORS.get(p["col"], (0, 0, 0)))
+    for f in M.footprints:
+        dr.rectangle([P(f["x"][0], f["z"][0]), P(f["x"][1], f["z"][1])], outline=(200, 30, 30))
+    for s in M.shelves:
+        o = s["origin"]
+        dr.text(P(o[0] + 0.15 * s["normal"][0], o[2] + 0.15 * s["normal"][2]), s["id"], fill=(0, 0, 0))
+    vf = M.layout["cameras"]["fov"]
+    hfov = math.degrees(2 * math.atan(math.tan(math.radians(vf / 2)) * 16 / 9))
+    for name, pos, tgt in [("spawn", M.layout["spawn"]["pos"], M.layout["spawn"]["target"])] + [
+        (v["id"], v["pos"], v["target"]) for v in M.layout["cameras"]["views"]
+    ]:
+        yaw = math.atan2(tgt[0] - pos[0], tgt[2] - pos[2])
+        rays = [P(pos[0], pos[2])]
+        for a in (-hfov / 2, hfov / 2):
+            ang = yaw + math.radians(a)
+            rays.append(P(pos[0] + 6 * math.sin(ang), pos[2] + 6 * math.cos(ang)))
+        dr.line([rays[0], rays[1]], fill=(200, 0, 200), width=2)
+        dr.line([rays[0], rays[2]], fill=(200, 0, 200), width=2)
+        dr.ellipse([rays[0][0] - 5, rays[0][1] - 5, rays[0][0] + 5, rays[0][1] + 5], fill=(200, 0, 200))
+        dr.text((rays[0][0] + 6, rays[0][1] - 14), name, fill=(120, 0, 120))
+    dr.text((10, 10), "PLAN (top = back wall -Z, bottom = entrance +Z, left = -X)", fill=(0, 0, 0))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    img.save(path)
+
+
+def main(argv):
+    import json  # noqa: PLC0415
+
+    layout_path = C.arg_value(argv, "--layout", C.LAYOUT_PATH)
+    M = build(C.load_layout(layout_path))
+    errors, warnings = validate(M)
+    st = stats(M)
+    print(json.dumps({k: v for k, v in st.items() if k != "materials"}, indent=1))
+    print(f"materials ({len(st['materials'])}): {', '.join(st['materials'])}")
+    for w in warnings:
+        print("WARN ", w)
+    for e in errors:
+        print("ERROR", e)
+    if "--shelves" in argv or "--plan" in argv:
+        os.makedirs(C.BUILD, exist_ok=True)
+        with open(os.path.join(C.BUILD, "shelves.json"), "w", encoding="utf-8") as f:
+            json.dump({"generatedFrom": "content/layout/store_layout.json", "shelves": M.shelves}, f, ensure_ascii=False, indent=1)
+    if "--plan" in argv:
+        draw_plan(M, os.path.join(C.BUILD, "plan.png"))
+        print("plan ->", os.path.join(C.BUILD, "plan.png"))
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

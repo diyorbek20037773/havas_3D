@@ -1,0 +1,112 @@
+{
+  "generatedFrom": "content/layout/store_layout.json (node content/run.mjs cameras)",
+  "units": "metres, Y up, three.js/glTF axes",
+  "fov": 68,
+  "fovAxis": "vertical",
+  "eyeHeight": 1.65,
+  "aspect": 1.7777777777777777,
+  "spawn": {
+    "position": [
+      11,
+      1.65,
+      8
+    ],
+    "target": [
+      11,
+      1.55,
+      0
+    ]
+  },
+  "views": [
+    {
+      "id": "entrance",
+      "label": {
+        "uz": "Kirish",
+        "ru": "Вход"
+      },
+      "position": [
+        11,
+        1.65,
+        8.2
+      ],
+      "target": [
+        4,
+        1.35,
+        -2
+      ],
+      "fov": 68
+    },
+    {
+      "id": "produce",
+      "label": {
+        "uz": "Meva-sabzavot",
+        "ru": "Фрукты и овощи"
+      },
+      "position": [
+        8,
+        1.65,
+        7.2
+      ],
+      "target": [
+        11.4,
+        0.85,
+        3
+      ],
+      "fov": 68
+    },
+    {
+      "id": "dairy",
+      "label": {
+        "uz": "Sut javoni",
+        "ru": "Молочная витрина"
+      },
+      "position": [
+        -2,
+        1.65,
+        -8
+      ],
+      "target": [
+        -8,
+        1.1,
+        -10.5
+      ],
+      "fov": 68
+    },
+    {
+      "id": "aisle",
+      "label": {
+        "uz": "Qator bo'ylab",
+        "ru": "Вдоль ряда"
+      },
+      "position": [
+        -7.7,
+        1.65,
+        4.8
+      ],
+      "target": [
+        -7.7,
+        1.3,
+        -6
+      ],
+      "fov": 68
+    },
+    {
+      "id": "checkout",
+      "label": {
+        "uz": "Kassa",
+        "ru": "Касса"
+      },
+      "position": [
+        -0.8,
+        1.65,
+        3.9
+      ],
+      "target": [
+        -7,
+        1,
+        7.6
+      ],
+      "fov": 68
+    }
+  ]
+}
