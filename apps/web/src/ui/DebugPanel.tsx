@@ -7,7 +7,7 @@ export function DebugPanel() {
     <div
       style={{
         position: 'fixed',
-        top: 8,
+        top: 64,
         left: 8,
         padding: '6px 10px',
         background: 'rgba(0,0,0,0.6)',

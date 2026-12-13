@@ -1,12 +1,8 @@
-export interface Dict {
-  appName: string;
-  demoPrices: string;
-  debug: { fps: string; drawCalls: string; triangles: string; backend: string; quality: string };
-}
-
-export const uz: Dict = {
+export const uz = {
   appName: 'Havas 3D',
   demoPrices: 'Demo narxlar',
+  close: 'Yopish',
+  currency: "so'm",
   debug: {
     fps: 'FPS',
     drawCalls: 'Draw calls',
@@ -14,4 +10,91 @@ export const uz: Dict = {
     backend: 'Backend',
     quality: 'Sifat',
   },
+  entry: {
+    tagline: 'Havas supermarketi brauzerda',
+    enter: "Do'konga kirish",
+    language: 'Til',
+  },
+  hud: {
+    search: 'Qidiruv',
+    recipes: 'Retseptlar',
+    cart: 'Savat',
+    cartCount: 'Savatda {n} ta mahsulot',
+  },
+  units: { dona: 'dona', kg: 'kg' },
+  product: {
+    price: 'Narxi',
+    perUnit: '1 {unit} uchun',
+    qty: 'Miqdor',
+    inc: "Ko'paytirish",
+    dec: 'Kamaytirish',
+    add: "Savatga qo'shish",
+    inCart: 'Savatda: {n}',
+    notFound: 'Mahsulot topilmadi',
+  },
+  search: {
+    title: 'Mahsulot qidirish',
+    label: 'Mahsulot nomi',
+    hint: 'Masalan: sut, guruch, молоко',
+    empty: "Hech narsa topilmadi. Boshqacha yozib ko'ring.",
+    results: '{n} ta natija',
+  },
+  cart: {
+    title: 'Savat',
+    empty: "Savat bo'sh. Qidiruvdan mahsulot qo'shing.",
+    remove: "O'chirish",
+    total: 'Jami',
+    totalNote: 'Yakuniy summa buyurtma vaqtida serverda hisoblanadi.',
+    checkout: 'Buyurtma berish',
+    clear: 'Savatni tozalash',
+  },
+  order: {
+    title: 'Buyurtma',
+    name: 'Ism',
+    phone: 'Telefon',
+    address: 'Manzil',
+    namePlaceholder: 'Ismingiz',
+    addressPlaceholder: "Ko'cha, uy, xonadon",
+    phoneFormat: 'Format: +998 90 123 45 67',
+    submit: 'Buyurtma yuborish',
+    sending: 'Yuborilmoqda…',
+    back: 'Savatga qaytish',
+    demoNote: "Bu demo buyurtma: haqiqiy yetkazib berish yo'q.",
+    errors: {
+      name: 'Ismingizni kiriting',
+      phone: "Telefon +998 va 9 ta raqamdan iborat bo'lishi kerak",
+      address: 'Manzilni kiriting',
+      server: "Server ma'lumotni qabul qilmadi. Maydonlarni tekshiring.",
+      unknownProduct: 'Savatdagi mahsulot katalogda topilmadi. Savatni yangilang.',
+      qty: "Miqdor 1 dan 50 gacha bo'lishi kerak",
+      rateLimited: "So'rovlar juda ko'p. Bir daqiqadan keyin qayta urinib ko'ring.",
+      telegram: "Buyurtma qabul qilindi, lekin operatorga yetkazib bo'lmadi. Qayta urinib ko'ring.",
+      network: "Server bilan aloqa yo'q. Internetni tekshirib, qayta urinib ko'ring.",
+      generic: "Kutilmagan xatolik. Qayta urinib ko'ring.",
+    },
+    retry: 'Qayta urinish',
+    done: 'Buyurtma qabul qilindi',
+    orderId: 'Buyurtma raqami',
+    doneNote: "Operator siz bilan tez orada bog'lanadi.",
+    backToStore: "Do'konga qaytish",
+  },
+  recipes: {
+    title: 'Retseptlar va aksiyalar',
+    tabRecipes: 'Retseptlar',
+    tabPromos: 'Aksiyalar',
+    portions: 'Porsiya',
+    portionsInc: "Porsiyani ko'paytirish",
+    portionsDec: 'Porsiyani kamaytirish',
+    addAll: 'Hammasini savatga',
+    added: "Savatga qo'shildi",
+    show: "Do'konda ko'rsatish",
+    missing: "Katalogda hozircha yo'q: {list}",
+    promoUntil: '{date} gacha',
+    promoOpen: "Ko'rish",
+    promoEmpty: "Hozircha aksiyalar yo'q",
+  },
+  loading: 'Yuklanmoqda…',
+  loadError: "Ma'lumotlarni yuklab bo'lmadi",
 };
+
+export type Dict = typeof uz;

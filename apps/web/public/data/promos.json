@@ -1,0 +1,27 @@
+{
+  "_todo": "TODO(havas): demo promotions; real products, prices and dates to come. The server prices orders from catalog.json only, so promo prices are NOT applied to orders yet.",
+  "version": 1,
+  "promos": [
+    {
+      "id": "promo-milk",
+      "productId": "milk-32-1l",
+      "oldPrice": 14990,
+      "newPrice": 11990,
+      "endsAt": "2027-01-31"
+    },
+    {
+      "id": "promo-rice",
+      "productId": "rice-1kg",
+      "oldPrice": 17990,
+      "newPrice": 15490,
+      "endsAt": "2027-01-31"
+    },
+    {
+      "id": "promo-cola",
+      "productId": "cola-can-330",
+      "oldPrice": 6990,
+      "newPrice": 5490,
+      "endsAt": "2027-02-15"
+    }
+  ]
+}

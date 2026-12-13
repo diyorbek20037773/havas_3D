@@ -1,0 +1,73 @@
+{
+  "_todo": "TODO(havas): recipes are demo content; confirm dishes, quantities and the missing catalog items (carrot, onion, garlic, cumin, lamb/beef) with Havas.",
+  "version": 1,
+  "recipes": [
+    {
+      "id": "osh",
+      "name": { "uz": "Osh", "ru": "Плов" },
+      "servings": 4,
+      "items": [
+        { "productId": "rice-1kg", "qty": 1 },
+        { "productId": "oil-sunflower-1l", "qty": 1 },
+        { "productId": "chicken-fillet-1kg", "qty": 1 }
+      ],
+      "missing": [
+        { "uz": "Sabzi", "ru": "Морковь" },
+        { "uz": "Piyoz", "ru": "Лук" },
+        { "uz": "Sarimsoq", "ru": "Чеснок" },
+        { "uz": "Zira", "ru": "Зира" },
+        {
+          "uz": "Mol/qo'y go'shti (TODO: hozircha tovuq filesi)",
+          "ru": "Говядина/баранина (TODO: пока куриное филе)"
+        }
+      ]
+    },
+    {
+      "id": "shorva",
+      "name": { "uz": "Sho'rva", "ru": "Шурпа" },
+      "servings": 4,
+      "items": [
+        { "productId": "chicken-fillet-1kg", "qty": 1 },
+        { "productId": "veg-potato-1kg", "qty": 1 },
+        { "productId": "veg-tomato-1kg", "qty": 1 },
+        { "productId": "oil-sunflower-1l", "qty": 1 }
+      ],
+      "missing": [
+        { "uz": "Sabzi", "ru": "Морковь" },
+        { "uz": "Piyoz", "ru": "Лук" },
+        { "uz": "Ko'katlar", "ru": "Зелень" },
+        {
+          "uz": "Qo'y go'shti (TODO: hozircha tovuq filesi)",
+          "ru": "Баранина (TODO: пока куриное филе)"
+        }
+      ]
+    },
+    {
+      "id": "nonushta",
+      "name": { "uz": "Nonushta", "ru": "Завтрак" },
+      "servings": 2,
+      "items": [
+        { "productId": "eggs-10", "qty": 1 },
+        { "productId": "bread-loaf", "qty": 1 },
+        { "productId": "milk-32-1l", "qty": 1 },
+        { "productId": "yogurt-400g", "qty": 1 },
+        { "productId": "tea-black-100", "qty": 1 }
+      ]
+    },
+    {
+      "id": "choy",
+      "name": { "uz": "Choy dasturxoni", "ru": "Чайный стол" },
+      "servings": 4,
+      "items": [
+        { "productId": "tea-black-100", "qty": 1 },
+        { "productId": "bread-round", "qty": 2 },
+        { "productId": "cookies-300g", "qty": 1 },
+        { "productId": "chocolate-bar-90g", "qty": 2 }
+      ],
+      "missing": [
+        { "uz": "Shakar", "ru": "Сахар" },
+        { "uz": "Quruq mevalar", "ru": "Сухофрукты" }
+      ]
+    }
+  ]
+}
