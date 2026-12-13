@@ -1,6 +1,7 @@
 import { t } from '../i18n';
 import { cartCount } from '../state/cart';
 import { entered, openPanel } from '../state/ui';
+import { MiniMap } from './Minimap';
 
 export function Hud() {
   return (
@@ -16,6 +17,9 @@ export function Hud() {
           <button class="btn hud-btn" type="button" onClick={() => openPanel('recipes')}>
             {t('hud.recipes')}
           </button>
+          <button class="btn hud-btn" type="button" onClick={() => openPanel('map')}>
+            {t('hud.map')} <kbd>M</kbd>
+          </button>
           <button
             class="btn hud-btn"
             type="button"
@@ -29,6 +33,18 @@ export function Hud() {
             </span>
           </button>
         </nav>
+      )}
+      {entered.value && <MiniMap />}
+      {entered.value && (
+        <button
+          class="btn hud-btn settings-btn"
+          type="button"
+          data-testid="settings-button"
+          aria-label={t('hud.settings')}
+          onClick={() => openPanel('settings')}
+        >
+          {'\u2699'}
+        </button>
       )}
     </>
   );

@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
 
-export type Panel = 'search' | 'cart' | 'recipes' | 'checkout' | 'card' | null;
+export type Panel = 'search' | 'cart' | 'recipes' | 'checkout' | 'card' | 'map' | 'settings' | null;
 
 export const panel = signal<Panel>(null);
 export const cardProductId = signal<string | null>(null);
@@ -15,6 +15,11 @@ export function openProductCard(productId: string): void {
   cardReturn = cur === 'search' || cur === 'recipes' || cur === 'cart' ? cur : null;
   cardProductId.value = productId;
   panel.value = 'card';
+}
+/** Close everything, including the search or recipes list a card would return to. */
+export function closeAllPanels(): void {
+  cardReturn = null;
+  panel.value = null;
 }
 export function closePanel(): void {
   if (panel.value === 'card' && cardReturn) {

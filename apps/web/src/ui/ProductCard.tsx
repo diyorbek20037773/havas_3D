@@ -2,7 +2,8 @@ import { useState } from 'preact/hooks';
 import { productById } from '../data/store';
 import { lang, t } from '../i18n';
 import { addToCart, cart } from '../state/cart';
-import { cardProductId, closePanel } from '../state/ui';
+import { navigateTo } from '../nav/navigator';
+import { cardProductId, closeAllPanels, closePanel } from '../state/ui';
 import { PriceTag } from './PriceTag';
 import { Modal } from './Modal';
 import { Stepper } from './Stepper';
@@ -42,6 +43,17 @@ export function ProductCard() {
         }}
       >
         {t('product.add')}
+      </button>
+      <button
+        class="btn wide"
+        type="button"
+        data-testid="navigate-btn"
+        onClick={() => {
+          void navigateTo({ kind: 'product', id: product.id });
+          closeAllPanels();
+        }}
+      >
+        {t('nav.go')}
       </button>
       {inCart > 0 && (
         <p class="muted" role="status">
