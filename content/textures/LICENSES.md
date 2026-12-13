@@ -22,7 +22,10 @@ Attribution is not required by CC0; it is recorded here for provenance. Non-CC0 
 
 | File | Licence | Author | Source | Used for |
 | --- | --- | --- | --- | --- |
-| `PT_Sans-Web-Bold.ttf` | SIL OFL 1.1 (`PT_Sans-OFL.txt`) | ParaType | https://github.com/google/fonts/raw/main/ofl/ptsans/PT_Sans-Web-Bold.ttf | hanging department signs (Latin + Cyrillic) |
+| `PT_Sans-Web-Bold.ttf` | SIL OFL 1.1 (`PT_Sans-OFL.txt`) | ParaType | https://github.com/google/fonts/raw/main/ofl/ptsans/PT_Sans-Web-Bold.ttf | hanging department signs, product label titles (Latin + Cyrillic) |
+| `PT_Sans-Web-Regular.ttf` | SIL OFL 1.1 (`PT_Sans-OFL.txt`) | ParaType | https://github.com/google/fonts/raw/main/ofl/ptsans/PT_Sans-Web-Regular.ttf | product label small text (ingredients, weight) |
+| `PT_Sans-Narrow-Web-Bold.ttf` | SIL OFL 1.1 (`PT_Sans_Narrow-OFL.txt`) | ParaType | https://github.com/google/fonts/raw/main/ofl/ptsansnarrow/PT_Sans-Narrow-Web-Bold.ttf | product label titles (condensed) |
+| `PT_Serif-Web-Bold.ttf` | SIL OFL 1.1 (`PT_Serif-OFL.txt`) | ParaType | https://github.com/google/fonts/raw/main/ofl/ptserif/PT_Serif-Web-Bold.ttf | product label titles (serif styles) |
 
 Derived textures (normalised albedo, composed floor tiles, wear-mixed roughness, wire/slot masks) are generated at build time
 by `content/blender/material_specs.py` into `content/build/textures/` and inherit CC0.

@@ -4,7 +4,10 @@
 //   node content/run.mjs [steps...] [--res 1600x900] [--samples 128] [--views entrance,aisle] [--cpu]
 //
 // steps (default: all of the stage-2 steps, in order):
-//   validate   layout JSON schema + semantic checks (no Blender needed)
+//   validate   layout JSON schema + semantic checks (no Blender needed); also runs sync
+//   sync       copies store_layout.json to apps/web/public/data/ and runs content/tools/export_web.py
+//              (shelves.json, blockout parts + textures, subset fonts) -- one source of truth for web + Blender
+//   planogram  regenerates the DEMO apps/web/public/data/planogram.json (content/tools/gen_planogram.mjs)
 //   cameras    writes qa/cameras.json from the layout (no Blender needed)
 //   textures   downloads missing CC0 textures / OFL font (content/textures/fetch_textures.mjs)
 //   build      Blender: build_store.py   -> content/build/store_base.blend
@@ -12,7 +15,7 @@
 //   render     Blender: render_test.py   -> qa/renders/stage2/*.png
 // Stage 3 steps (lighting, bake, export, optimize) are not implemented yet.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,7 +25,8 @@ const BLENDER_DIR = join(CONTENT, 'blender');
 const BUILD = join(CONTENT, 'build');
 const LAYOUT = join(CONTENT, 'layout', 'store_layout.json');
 const CAMERAS = join(ROOT, 'qa', 'cameras.json');
-const ALL = ['validate', 'cameras', 'textures', 'build', 'materials', 'render'];
+const WEB_DATA = join(ROOT, 'apps', 'web', 'public', 'data');
+const ALL = ['validate', 'sync', 'planogram', 'cameras', 'textures', 'build', 'materials', 'render'];
 const NEEDS_BLENDER = new Set(['build', 'materials', 'render']);
 
 const argv = process.argv.slice(2);
@@ -214,6 +218,16 @@ function validateLayout() {
   return L;
 }
 
+function sync() {
+  mkdirSync(WEB_DATA, { recursive: true });
+  copyFileSync(LAYOUT, join(WEB_DATA, 'store_layout.json'));
+  log(`copied store_layout.json -> ${relative(ROOT, WEB_DATA)}/store_layout.json`);
+  const py = process.platform === 'win32' ? 'python' : 'python3';
+  const r = spawnSync(py, [join(CONTENT, 'tools', 'export_web.py'), ...(opts['no-textures'] ? ['--no-textures'] : [])], { stdio: 'inherit', cwd: ROOT });
+  if (r.error) log('WARNING: system Python not found; shelves.json / blockout parts.json were NOT regenerated (need Python 3 + Pillow + fontTools)');
+  else if (r.status !== 0) fail('export_web.py failed (see output above)');
+}
+
 function writeCameras(L) {
   const views = L.cameras.views.map((v) => ({ id: v.id, label: v.label, position: v.pos, target: v.target, fov: L.cameras.fov }));
   const out = {
@@ -254,7 +268,14 @@ const pass = (name) => opts[name] !== undefined && opts[name] !== true ? [`--${n
 
 for (const step of run) {
   log(`--- ${step} ---`);
-  if (step === 'validate') layout = validateLayout();
+  if (step === 'validate') {
+    layout = validateLayout();
+    if (!run.includes('sync')) sync();
+  } else if (step === 'sync') sync();
+  else if (step === 'planogram') {
+    const r = spawnSync(process.execPath, [join(CONTENT, 'tools', 'gen_planogram.mjs')], { stdio: 'inherit' });
+    if (r.status !== 0) fail('gen_planogram.mjs failed');
+  }
   else if (step === 'cameras') writeCameras(layout ?? validateLayout());
   else if (step === 'textures') {
     const r = spawnSync(process.execPath, [join(CONTENT, 'textures', 'fetch_textures.mjs')], { stdio: 'inherit' });

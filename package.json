@@ -17,7 +17,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "e2e": "playwright test",
-    "shots": "echo \"shots: placeholder (stage 6)\"",
+    "shots": "node scripts/shots.mjs",
     "content": "node content/run.mjs",
     "dev:web": "npm run dev -w apps/web",
     "dev:api": "npm run dev -w apps/api"

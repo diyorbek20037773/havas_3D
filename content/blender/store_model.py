@@ -91,6 +91,7 @@ class Model:
         self.helpers: list[dict] = []
         self.shelves: list[dict] = []
         self.footprints: list[dict] = []
+        self.bins: list[dict] = []  # produce crates: frame + inner size, for fruit piles (web products)
         self._stack = [I4()]
         self._ctx = [(C.COL_FIX, "misc")]
 
@@ -206,7 +207,14 @@ def level_heights(bottom, top, levels):
 
 
 def add_shelf(model, sid, kind, dept, origin_local, normal_yaw, width, depth, levels, extra=None):
-    """Registers a planogram shelf. origin = front-bottom-centre (local), levels = [(y, clearance)]."""
+    """Registers a planogram shelf. origin = front-bottom-centre (local).
+
+    levels = [(y, clearance[, inset[, depth[, tag]]])]: y is the TOP of the supporting surface at its front edge,
+    inset is the horizontal distance from the origin plane back to that front edge (negative = the surface
+    sticks out in front of the origin, e.g. a gondola base deck), depth the usable depth of that surface
+    (default: the shelf depth), tag = (outward offset from that front edge, dy) of the price-tag face centre on the
+    price rail, or None when the level has no rail. Tilted shelves (extra["tilt"], degrees) rise towards the back.
+    """
     m = mul(model._stack[-1], mul(T(*origin_local), RY(normal_yaw)))
     o = apply(m, (0, 0, 0))
     n = apply(m, (0, 0, 1))
@@ -221,7 +229,12 @@ def add_shelf(model, sid, kind, dept, origin_local, normal_yaw, width, depth, le
         "along": [round(xdir[i] - o[i], 4) for i in range(3)],
         "width": round(width, 4),
         "depth": round(depth, 4),
-        "levels": [{"level": i + 1, "y": round(y, 4), "clearance": round(c, 4)} for i, (y, c) in enumerate(levels)],
+        "levels": [
+            {"level": i + 1, "y": round(lv[0], 4), "clearance": round(lv[1], 4), "inset": round(lv[2] if len(lv) > 2 else 0.0, 4),
+             "depth": round(lv[3] if len(lv) > 3 else depth, 4),
+             "tag": (None if lv[4] is None else [round(lv[4][0], 4), round(lv[4][1], 4)]) if len(lv) > 4 else [0.012, -0.019]}
+            for i, lv in enumerate(levels)
+        ],
     }
     if extra:
         entry.update(extra)
@@ -409,7 +422,7 @@ def build_gondolas(M: Model):
             M.footprint(run["id"], -half, half, z0 - g["endcap"]["depth"] - 0.02, z1 + g["endcap"]["depth"] + 0.02, "gondola")
             for b in range(nb):
                 za, zb = z0 + b * L, z0 + (b + 1) * L
-                M.bx(-half + 0.01, half - 0.01, 0.0, bh - 0.004, za + 0.002, zb - 0.002, "gondola_paint", bevel=0.003)
+                M.bx(-half + 0.01, half - 0.01, 0.0, bh, za + 0.002, zb - 0.002, "gondola_paint", bevel=0.003)
                 M.bx(-0.015, 0.015, bh, H, za + 0.026, zb - 0.026, "gondola_back", bevel=0.002)
                 for s in (-1, 1):
                     # kick plate + base-deck price rail
@@ -421,7 +434,8 @@ def build_gondolas(M: Model):
                         M.bx(xb, xb + s * 0.012, y - 0.042, y + 0.004, za + 0.006, zb - 0.006, "price_rail", bevel=0.002)
                     face = run["faces"]["west" if s < 0 else "east"]
                     bay_no = nb - b  # numbered from the front (entrance) end
-                    levels = [(ys[0], ys[1] - ys[0] - 0.022)] + [
+                    # base deck runs from the back panel to the kick plate, in front of the shelf line
+                    levels = [(ys[0], ys[1] - ys[0] - 0.022, -(half - 0.025 - (0.02 + sd)), half - 0.025 - 0.02, (0.037, -0.021))] + [
                         (ys[k], (ys[k + 1] - ys[k] - 0.022) if k + 1 < len(ys) else (H + 0.25 - ys[k])) for k in range(1, len(ys))
                     ]
                     with M.frame(T(0, 0, (za + zb) / 2)):
@@ -449,7 +463,7 @@ def build_gondolas(M: Model):
 def build_endcap(M: Model, sid, half, ec, bh, dept):
     d, H = ec["depth"], ec["height"]
     ys = level_heights(bh, H - 0.25, ec["levels"])
-    M.bx(-half, half, 0, bh - 0.004, 0.0, d, "gondola_paint", bevel=0.003)
+    M.bx(-half, half, 0, bh, 0.0, d, "gondola_paint", bevel=0.003)
     M.bx(-half + 0.01, half - 0.01, 0.006, bh - 0.04, d - 0.012, d, "gondola_dark", bevel=0.002)
     M.bx(-half, half, bh - 0.042, bh, d, d + 0.012, "price_rail", bevel=0.002)
     M.bx(-half, half, bh, H, 0.0, 0.025, "gondola_back", bevel=0.002)
@@ -459,8 +473,10 @@ def build_endcap(M: Model, sid, half, ec, bh, dept):
         M.bx(-half + 0.03, half - 0.03, y - 0.022, y, 0.03, d - 0.06, "gondola_paint", bevel=0.002)
         M.bx(-half + 0.03, half - 0.03, y - 0.042, y + 0.004, d - 0.06, d - 0.048, "price_rail", bevel=0.002)
     M.bx(-half, half, H, H + 0.26, 0.0, 0.03, "gondola_paint", bevel=0.004)
-    levels = [(ys[k], (ys[k + 1] - ys[k] - 0.022) if k + 1 < len(ys) else H - ys[k]) for k in range(len(ys))]
-    add_shelf(M, sid, "endcap", dept, (0, 0, d - 0.048), 0, 2 * half - 0.06, d - 0.08, levels)
+    # origin = front of the upper boards (z = d - 0.06); the base deck runs to z = d (minus 1 cm)
+    levels = [(ys[k], (ys[k + 1] - ys[k] - 0.022) if k + 1 < len(ys) else H - ys[k], -0.05 if k == 0 else 0.0,
+               d - 0.035 if k == 0 else d - 0.09, (0.022, -0.021) if k == 0 else (0.012, -0.019)) for k in range(len(ys))]
+    add_shelf(M, sid, "endcap", dept, (0, 0, d - 0.06), 0, 2 * half - 0.06, d - 0.09, levels)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -506,7 +522,11 @@ def open_multideck(M: Model, u, lo, hi, n, mod):
                 M.bx(a + 0.01, b - 0.01, y - 0.045, y + 0.005, 0.1 + sdep, 0.112 + sdep, "price_rail", bevel=0.002)
                 M.bx(a + 0.02, b - 0.02, y - 0.032, y - 0.02, 0.06 + sdep, 0.085 + sdep, "chiller_led", bevel=0, col=C.COL_EMIT)
             nxt = ys[k + 1] if k + 1 < len(ys) else h - 0.3
-            levels.append((y, nxt - y - 0.025))
+            if k == 0:  # deck: z 0.1 .. d - 0.08 (front lip at the price rail)
+                levels.append((y, nxt - y - 0.025, 0.61 - (d - 0.09), d - 0.09 - 0.11, (0.02, 0.13)))
+            else:
+                sdep = 0.55 - 0.04 * k
+                levels.append((y, nxt - y - 0.025, 0.61 - (0.1 + sdep), sdep - 0.01))
         # canopy with light
         M.bx(a, b, h - 0.3, h, 0.06, 0.78, "chiller_body", bevel=0.006)
         M.bx(a + 0.01, b - 0.01, h - 0.27, h - 0.03, 0.78, 0.795, "chiller_trim", bevel=0.003)
@@ -548,8 +568,10 @@ def door_cabinet(M: Model, u, lo, hi, n, mod):
         M.bx(hxp - 0.012, hxp + 0.012, 0.85, 1.55, zf + 0.07, zf + 0.09, "chrome", bevel=0.006, seg=2)
         for hy in (0.9, 1.5):
             M.bx(hxp - 0.008, hxp + 0.008, hy - 0.01, hy + 0.01, zf + 0.04, zf + 0.07, "chrome", bevel=0.003)
-        levels = [(ys[k], ((ys[k + 1] if k + 1 < len(ys) else h - head) - ys[k] - 0.025)) for k in range(len(ys))]
-        add_shelf(M, f"{u['shelfPrefix']}{i + 1}", "door_chiller", u["department"], ((a + b) / 2, 0, zf - 0.068), 0, mod - 0.03, zf - 0.16, levels)
+        # origin = front edge of the wire shelves (zf - 0.08); the floor deck reaches zf - 0.1 too
+        levels = [(ys[k], ((ys[k + 1] if k + 1 < len(ys) else h - head) - ys[k] - 0.025), 0.0, zf - 0.08 - 0.09, None if k == 0 else (0.012, -0.019))
+                  for k in range(len(ys))]
+        add_shelf(M, f"{u['shelfPrefix']}{i + 1}", "door_chiller", u["department"], ((a + b) / 2, 0, zf - 0.08), 0, mod - 0.03, zf - 0.17, levels)
 
 
 def bread_rack(M: Model, u, lo, hi, n, mod):
@@ -569,8 +591,8 @@ def bread_rack(M: Model, u, lo, hi, n, mod):
             with M.frame(mul(T((a + b) / 2, y, 0.03 + sdep / 2), RX(tilt))):
                 M.box((0, 0, 0), (mod - 0.05, 0.018, sdep), "wood_veneer", bevel=0.003)
                 M.box((0, 0.025, sdep / 2 + 0.006), (mod - 0.05, 0.05, 0.012), "chrome", bevel=0.004)
-        levels = [(y - math.sin(math.radians(tilt)) * sdep / 2, 0.3) for y in ys]
-        add_shelf(M, f"{u['shelfPrefix']}{i + 1}", "bread_rack", u["department"], ((a + b) / 2, 0, d), 0, mod - 0.05, sdep, levels, {"tilt": tilt})
+        levels = [tilted_level(y, 0.03 + sdep / 2, sdep, tilt, d) for y in ys]
+        add_shelf(M, f"{u['shelfPrefix']}{i + 1}", "bread_rack", u["department"], ((a + b) / 2, 0, d), 0, mod - 0.05, sdep - 0.02, levels, {"tilt": tilt})
 
 
 # ----------------------------------------------------------------------------------------------
@@ -610,9 +632,23 @@ def build_produce(M: Model):
                     M.bx(xc - cw / 2 + 0.01, xc + cw / 2 - 0.01, ybase, ybase + 2 * cd / 2 * sa, zc - cd / 2, zc - cd / 2 + 0.05, "gondola_dark", bevel=0.002)
                     with M.frame(mul(T(xc, yc, zc), RX(tilt))):
                         crate(M, cw - 0.006, ch, cd - 0.004)
-                levels.append((ybase, 0.25))
+                        M.bins.append({"shelf": f"{p['shelfPrefix']}{ti + 1}", "level": tier + 1, "slot": i + 1,
+                                       "m": [[round(v, 5) for v in row] for row in M._stack[-1]],
+                                       "floorY": round(-ch / 2 + 0.008, 4), "size": [round(cw - 0.006 - 0.016, 4), round(ch, 4), round(cd - 0.004 - 0.016, 4)]})
+                levels.append((ybase, 0.25, 0.01 + tier * cd, cd - 0.02, (0.03, th - 0.03 - ybase) if tier == 0 else None))
             add_shelf(M, f"{p['shelfPrefix']}{ti + 1}", "produce_table", p["department"], (0, 0, Dt / 2), 0, Lt, Dt, levels,
                       {"tilt": tilt, "slots": ncr, "crate": [cw, ch, cd]})
+
+
+def tilted_level(y, zc, sdep, tilt, z_origin, thick=0.018, lip=0.012):
+    """Level entry for a board of depth sdep centred at (y, zc), tilted `tilt` deg (front down), with a
+    front lip of `lip` m. Returns (y_front_top, clearance, inset, usable_depth) measured at the lip."""
+    s, c = math.sin(math.radians(tilt)), math.cos(math.radians(tilt))
+    # point on the top surface just behind the lip (local z = sdep/2 - lip, y = thick/2)
+    lz, ly = sdep / 2 - lip, thick / 2
+    yf = y + c * ly - s * lz
+    zf = zc + s * ly + c * lz
+    return (yf, 0.3, z_origin - zf, sdep - lip - 0.01, (lip + 0.002, 0.02))
 
 
 def crate(M: Model, w, h, d):
@@ -648,9 +684,9 @@ def build_bread_island(M: Model):
                     with M.frame(mul(mul(T(0, y, side * (0.015 + sdep / 2)), RY(0 if side > 0 else 180)), RX(tilt))):
                         M.box((0, 0, 0), (L - 0.06, 0.018, sdep), "wood_veneer", bevel=0.003)
                         M.box((0, 0.025, sdep / 2 + 0.006), (L - 0.06, 0.05, 0.012), "chrome", bevel=0.004)
-                levels = [(y - math.sin(math.radians(tilt)) * sdep / 2, 0.3) for y in ys]
+                levels = [tilted_level(y, 0.015 + sdep / 2, sdep, tilt, d / 2) for y in ys]
                 sid = f"{b['shelfPrefix']}{2 * ri + (1 if side > 0 else 2)}"
-                add_shelf(M, sid, "bread_rack", b["department"], (0, 0, side * (d / 2)), 0 if side > 0 else 180, L - 0.06, sdep, levels, {"tilt": tilt})
+                add_shelf(M, sid, "bread_rack", b["department"], (0, 0, side * (d / 2)), 0 if side > 0 else 180, L - 0.06, sdep - 0.02, levels, {"tilt": tilt})
 
 
 # ----------------------------------------------------------------------------------------------

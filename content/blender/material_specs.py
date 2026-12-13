@@ -19,7 +19,9 @@ import texlib as TX
 # Rule of thumb from CLAUDE.md: white paint 0.75-0.80, nothing darker than 0.04.
 MATERIALS: dict[str, dict] = {
     # --- architecture -------------------------------------------------------------------------
-    "floor_tile": {"recipe": "floor_tiles", "size": 1.2, "rough_size": 4.8},
+    # mid-tone porcelain (~0.56) with a visible darker grout so fixtures read against it
+    "floor_tile": {"recipe": "floor_tiles", "size": 1.2, "rough_size": 4.8,
+                   "params": {"target": 0.56, "grout_hex": "#55534d", "grout_mm": 5.0}},
     "wall_paint": {"base": {"tex": "plaster", "target": 0.77, "sat": 0.25, "contrast": 0.8},
                    "rough": {"tex": "plaster", "lo": 0.78, "hi": 0.93, "wear": ("imperfections", -0.12)},
                    "normal": {"tex": "plaster", "strength": 0.5}, "size": (2.0, 1.0)},
@@ -40,13 +42,13 @@ MATERIALS: dict[str, dict] = {
     "light_housing": {"base": {"color": "#cbccca", "detail": "plaster", "contrast": 0.6},
                       "rough": {"tex": "plastic", "lo": 0.32, "hi": 0.45}, "normal": {"tex": "plastic", "strength": 0.2}, "size": 0.5},
     # --- gondolas and chillers ------------------------------------------------------------------
-    "gondola_paint": {"base": {"color": "#c8cac6", "detail": "plaster", "contrast": 0.6},
-                      "rough": {"tex": "plastic", "lo": 0.33, "hi": 0.48, "wear": ("imperfections", 0.14)}, "normal": {"tex": "plastic", "strength": 0.35}, "size": 0.5},
-    "gondola_back": {"base": {"color": "#bcbebb", "detail": "plaster", "contrast": 0.6},
+    "gondola_paint": {"base": {"color": "#aaa69e", "detail": "plaster", "contrast": 0.6},
+                      "rough": {"tex": "plastic", "lo": 0.26, "hi": 0.4, "wear": ("imperfections", 0.14)}, "normal": {"tex": "plastic", "strength": 0.35}, "size": 0.5},
+    "gondola_back": {"base": {"color": "#94918b", "detail": "plaster", "contrast": 0.6}, "perforate": {"pitch": 0.025, "d": 0.006},
                      "rough": {"tex": "plastic", "lo": 0.38, "hi": 0.52, "wear": ("imperfections", 0.1)}, "normal": {"tex": "plastic", "strength": 0.35}, "size": 0.5},
     "gondola_dark": {"base": {"color": "#2a2b2d", "detail": "plaster", "contrast": 0.6},
                      "rough": {"tex": "plastic", "lo": 0.4, "hi": 0.55, "wear": ("imperfections", 0.15)}, "normal": {"tex": "plastic", "strength": 0.35}, "size": 0.5},
-    "price_rail": {"base": {"color": "#cdcdc8", "detail": "plaster", "contrast": 0.6},
+    "price_rail": {"base": {"color": "#5f6266", "detail": "plaster", "contrast": 0.6},
                    "rough": {"tex": "plastic", "lo": 0.22, "hi": 0.32, "wear": ("fingerprints", 0.12)}, "normal": {"tex": "plastic", "strength": 0.2}, "size": 0.5},
     "chiller_body": {"base": {"color": "#c6c8c7", "detail": "plaster", "contrast": 0.6},
                      "rough": {"tex": "plastic", "lo": 0.28, "hi": 0.42, "wear": ("imperfections", 0.12)}, "normal": {"tex": "plastic", "strength": 0.25}, "size": 0.5},
@@ -116,12 +118,32 @@ def _wh(size):
     return (float(size[0]), float(size[1])) if isinstance(size, (tuple, list)) else (float(size), float(size))
 
 
+def _perforation(shape, size_wh, pitch: float, d: float):
+    """Soft round-hole mask (1 = hole) for pegboard: holes of diameter d on a square pitch grid."""
+    import numpy as np
+
+    h, w = shape[0], shape[1]
+    sx, sy = size_wh
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    mx = xx / w * sx  # metres
+    my = yy / h * sy
+    nx = max(1, round(sx / pitch))
+    ny = max(1, round(sy / pitch))
+    px_, py_ = sx / nx, sy / ny
+    fx = (mx % px_) - px_ / 2
+    fy = (my % py_) - py_ / 2
+    r = np.sqrt(fx * fx + fy * fy)
+    edge = max(1e-4, sx / w)
+    return np.clip((d / 2 - r) / edge + 0.5, 0, 1).astype(np.float32)
+
+
 def build_maps(key: str, spec: dict, io) -> dict:
     out = {"size": _wh(spec.get("size", 1.0)), "alpha": None}
     out["rough_size"] = _wh(spec.get("rough_size", spec.get("size", 1.0)))
 
     if spec.get("recipe") == "floor_tiles":
-        res = TX.floor_tiles(io.load("terrazzo", "color"), io.load("terrazzo", "roughness"), 0.3, io.load("imperfections", "color"))
+        res = TX.floor_tiles(io.load("terrazzo", "color"), io.load("terrazzo", "roughness"), 0.3, io.load("imperfections", "color"),
+                             **spec.get("params", {}))
         out["albedo"] = io.save(f"{key}_albedo", res["albedo"], True)
         out["rough"] = io.save(f"{key}_rough", res["rough"], False)
         out["normal"] = io.save(f"{key}_normal", res["normal"], False)
@@ -137,6 +159,10 @@ def build_maps(key: str, spec: dict, io) -> dict:
     else:
         hexc = io.brand(base["brand"]) if "brand" in base else base["color"]
         alb = TX.albedo_from_color(hexc, io.load(base["detail"], "color" if base["detail"] != "fingerprints" else "roughness"), base.get("contrast", 0.15))
+    perf = spec.get("perforate")
+    if perf:
+        holes = _perforation(alb.shape, _wh(spec.get("size", 1.0)), perf["pitch"], perf["d"])
+        alb = alb * (1 - 0.88 * holes[..., None])
     out["albedo"] = io.save(f"{key}_albedo", alb, True)
 
     r = spec.get("rough", {"tex": "plastic", "lo": 0.4, "hi": 0.5})
@@ -146,6 +172,9 @@ def build_maps(key: str, spec: dict, io) -> dict:
         wtex, amount = r["wear"]
         wm = io.load(wtex, "color" if wtex == "imperfections" else "roughness")
         rough = TX.apply_wear(rough, TX.resize(TX.gray(wm), *rough.shape[:2]), amount)
+    if perf:
+        rh = _perforation(rough.shape, _wh(spec.get("size", 1.0)), perf["pitch"], perf["d"])
+        rough = rough * (1 - rh) + 0.95 * rh
     out["rough"] = io.save(f"{key}_rough", rough, False)
 
     n = spec.get("normal")

@@ -1,19 +1,187 @@
 {
   "note": "Source PBR sets. All CC0. Downloaded by fetch_textures.mjs into content/textures/<name>/<name>_<map>.<ext>. realSize = metres covered by one texture repeat (estimate for the source photo/scan).",
   "sets": [
-    { "name": "terrazzo", "provider": "ambientcg", "id": "Terrazzo013", "res": "2K", "maps": ["color", "roughness", "normal"], "realSize": 0.3, "use": "floor tile face (desaturated, per-tile rotation)" },
-    { "name": "plaster", "provider": "ambientcg", "id": "PaintedPlaster017", "res": "2K", "maps": ["color", "roughness", "normal"], "realSize": [2.0, 1.0], "use": "painted walls" },
-    { "name": "ceiling", "provider": "ambientcg", "id": "OfficeCeiling001", "res": "2K", "maps": ["color", "roughness", "normal"], "realSize": 3.6, "use": "acoustic ceiling tiles 600 grid (6x6 tiles per repeat)" },
-    { "name": "imperfections", "provider": "ambientcg", "id": "SurfaceImperfections003", "res": "1K", "maps": ["color"], "realSize": 2.0, "use": "large-scale scuffs / wear mask" },
-    { "name": "fingerprints", "provider": "ambientcg", "id": "Fingerprints009", "res": "1K", "maps": ["roughness"], "realSize": 0.6, "use": "smudges on glass, chrome, screens" },
-    { "name": "plastic", "provider": "ambientcg", "id": "Plastic006", "res": "1K", "maps": ["color", "roughness", "normal"], "realSize": 0.5, "use": "fine orange-peel detail for paint and plastics" },
-    { "name": "brushed", "provider": "ambientcg", "id": "Metal009", "res": "1K", "maps": ["color", "roughness", "normal", "metalness"], "realSize": 0.5, "use": "brushed stainless steel trims" },
-    { "name": "polished", "provider": "ambientcg", "id": "Metal049A", "res": "1K", "maps": ["color", "roughness", "normal", "metalness"], "realSize": 0.5, "use": "chrome / polished steel micro scratches" },
-    { "name": "rubber", "provider": "ambientcg", "id": "Rubber004", "res": "1K", "maps": ["color", "roughness", "normal"], "realSize": 0.5, "use": "checkout belt, wheels, entrance mat" },
-    { "name": "oak", "provider": "polyhaven", "id": "white_oak_veneer", "res": "1k", "maps": ["color", "roughness", "normal"], "realSize": 0.5, "use": "produce tables and bread racks" },
-    { "name": "pavement", "provider": "polyhaven", "id": "concrete_pavement", "res": "1k", "maps": ["color", "roughness", "normal"], "realSize": 2.0, "use": "exterior pavement seen through the glazing" }
+    {
+      "name": "terrazzo",
+      "provider": "ambientcg",
+      "id": "Terrazzo013",
+      "res": "2K",
+      "maps": [
+        "color",
+        "roughness",
+        "normal"
+      ],
+      "realSize": 0.3,
+      "use": "floor tile face (desaturated, per-tile rotation)"
+    },
+    {
+      "name": "plaster",
+      "provider": "ambientcg",
+      "id": "PaintedPlaster017",
+      "res": "2K",
+      "maps": [
+        "color",
+        "roughness",
+        "normal"
+      ],
+      "realSize": [
+        2.0,
+        1.0
+      ],
+      "use": "painted walls"
+    },
+    {
+      "name": "ceiling",
+      "provider": "ambientcg",
+      "id": "OfficeCeiling001",
+      "res": "2K",
+      "maps": [
+        "color",
+        "roughness",
+        "normal"
+      ],
+      "realSize": 3.6,
+      "use": "acoustic ceiling tiles 600 grid (6x6 tiles per repeat)"
+    },
+    {
+      "name": "imperfections",
+      "provider": "ambientcg",
+      "id": "SurfaceImperfections003",
+      "res": "1K",
+      "maps": [
+        "color"
+      ],
+      "realSize": 2.0,
+      "use": "large-scale scuffs / wear mask"
+    },
+    {
+      "name": "fingerprints",
+      "provider": "ambientcg",
+      "id": "Fingerprints009",
+      "res": "1K",
+      "maps": [
+        "roughness"
+      ],
+      "realSize": 0.6,
+      "use": "smudges on glass, chrome, screens"
+    },
+    {
+      "name": "plastic",
+      "provider": "ambientcg",
+      "id": "Plastic006",
+      "res": "1K",
+      "maps": [
+        "color",
+        "roughness",
+        "normal"
+      ],
+      "realSize": 0.5,
+      "use": "fine orange-peel detail for paint and plastics"
+    },
+    {
+      "name": "brushed",
+      "provider": "ambientcg",
+      "id": "Metal009",
+      "res": "1K",
+      "maps": [
+        "color",
+        "roughness",
+        "normal",
+        "metalness"
+      ],
+      "realSize": 0.5,
+      "use": "brushed stainless steel trims"
+    },
+    {
+      "name": "polished",
+      "provider": "ambientcg",
+      "id": "Metal049A",
+      "res": "1K",
+      "maps": [
+        "color",
+        "roughness",
+        "normal",
+        "metalness"
+      ],
+      "realSize": 0.5,
+      "use": "chrome / polished steel micro scratches"
+    },
+    {
+      "name": "rubber",
+      "provider": "ambientcg",
+      "id": "Rubber004",
+      "res": "1K",
+      "maps": [
+        "color",
+        "roughness",
+        "normal"
+      ],
+      "realSize": 0.5,
+      "use": "checkout belt, wheels, entrance mat"
+    },
+    {
+      "name": "oak",
+      "provider": "polyhaven",
+      "id": "white_oak_veneer",
+      "res": "1k",
+      "maps": [
+        "color",
+        "roughness",
+        "normal"
+      ],
+      "realSize": 0.5,
+      "use": "produce tables and bread racks"
+    },
+    {
+      "name": "pavement",
+      "provider": "polyhaven",
+      "id": "concrete_pavement",
+      "res": "1k",
+      "maps": [
+        "color",
+        "roughness",
+        "normal"
+      ],
+      "realSize": 2.0,
+      "use": "exterior pavement seen through the glazing"
+    }
   ],
   "fonts": [
-    { "file": "PT_Sans-Web-Bold.ttf", "url": "https://github.com/google/fonts/raw/main/ofl/ptsans/PT_Sans-Web-Bold.ttf", "licenseFile": "PT_Sans-OFL.txt", "licenseUrl": "https://github.com/google/fonts/raw/main/ofl/ptsans/OFL.txt", "license": "SIL OFL 1.1", "author": "ParaType", "use": "hanging department signs (Latin + Cyrillic)" }
+    {
+      "file": "PT_Sans-Web-Bold.ttf",
+      "url": "https://github.com/google/fonts/raw/main/ofl/ptsans/PT_Sans-Web-Bold.ttf",
+      "licenseFile": "PT_Sans-OFL.txt",
+      "licenseUrl": "https://github.com/google/fonts/raw/main/ofl/ptsans/OFL.txt",
+      "license": "SIL OFL 1.1",
+      "author": "ParaType",
+      "use": "hanging department signs, product label titles (Latin + Cyrillic)"
+    },
+    {
+      "file": "PT_Sans-Web-Regular.ttf",
+      "url": "https://github.com/google/fonts/raw/main/ofl/ptsans/PT_Sans-Web-Regular.ttf",
+      "licenseFile": "PT_Sans-OFL.txt",
+      "licenseUrl": "https://github.com/google/fonts/raw/main/ofl/ptsans/OFL.txt",
+      "license": "SIL OFL 1.1",
+      "author": "ParaType",
+      "use": "product label small text (ingredients, weight)"
+    },
+    {
+      "file": "PT_Sans-Narrow-Web-Bold.ttf",
+      "url": "https://github.com/google/fonts/raw/main/ofl/ptsansnarrow/PT_Sans-Narrow-Web-Bold.ttf",
+      "licenseFile": "PT_Sans_Narrow-OFL.txt",
+      "licenseUrl": "https://github.com/google/fonts/raw/main/ofl/ptsansnarrow/OFL.txt",
+      "license": "SIL OFL 1.1",
+      "author": "ParaType",
+      "use": "product label titles (condensed)"
+    },
+    {
+      "file": "PT_Serif-Web-Bold.ttf",
+      "url": "https://github.com/google/fonts/raw/main/ofl/ptserif/PT_Serif-Web-Bold.ttf",
+      "licenseFile": "PT_Serif-OFL.txt",
+      "licenseUrl": "https://github.com/google/fonts/raw/main/ofl/ptserif/OFL.txt",
+      "license": "SIL OFL 1.1",
+      "author": "ParaType",
+      "use": "product label titles (serif styles)"
+    }
   ]
 }

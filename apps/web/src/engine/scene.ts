@@ -1,12 +1,14 @@
 import {
+  AgXToneMapping,
   Color,
-  Mesh,
-  MeshStandardMaterial,
+  PCFShadowMap,
   PerspectiveCamera,
-  PlaneGeometry,
   Scene,
+  Timer,
   type WebGPURenderer,
 } from 'three/webgpu';
+import { addSceneNote, mountDebugNote } from './debugNote';
+import { runFrameHooks } from './frame';
 import { debugStats } from './stats';
 import type { BackendName } from './renderer';
 
@@ -15,18 +17,11 @@ export const FOV = 68;
 
 export function createEmptyScene(): { scene: Scene; camera: PerspectiveCamera } {
   const scene = new Scene();
-  scene.background = new Color('#9a9a9a');
-
-  const floor = new Mesh(
-    new PlaneGeometry(40, 40),
-    new MeshStandardMaterial({ color: '#8a8a8a', roughness: 0.9 }),
-  );
-  floor.rotation.x = -Math.PI / 2;
-  scene.add(floor);
-
-  const camera = new PerspectiveCamera(FOV, window.innerWidth / window.innerHeight, 0.05, 100);
-  camera.position.set(0, EYE_HEIGHT, 4);
-  camera.lookAt(0, EYE_HEIGHT, 0);
+  // seen only through the storefront glazing until the store HDR exists (stage 3)
+  scene.background = new Color('#c9cfd3');
+  const camera = new PerspectiveCamera(FOV, window.innerWidth / window.innerHeight, 0.03, 90);
+  camera.position.set(11, EYE_HEIGHT, 8);
+  camera.lookAt(11, 1.55, 0);
   return { scene, camera };
 }
 
@@ -36,6 +31,13 @@ export function startLoop(
   camera: PerspectiveCamera,
   backend: BackendName,
 ): void {
+  // CLAUDE.md §2 rule 10: AgX + sRGB output even before the post stack (stage 4).
+  renderer.toneMapping = AgXToneMapping;
+  // whites of the temporary rig sit around 0.8 instead of clipping (stage 4 recalibrates to the bake)
+  renderer.toneMappingExposure = 0.82;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+
   const onResize = (): void => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -43,10 +45,22 @@ export function startLoop(
     camera.updateProjectionMatrix();
   };
   window.addEventListener('resize', onResize);
+  mountDebugNote();
 
+  // The store (blockout + products) is code-split so the first JS stays small (CLAUDE.md §15).
+  import('../world/storeWorld')
+    .then((m) => m.loadStoreWorld({ renderer, scene, camera }))
+    .catch((e: unknown) => {
+      console.error('store load failed', e);
+      addSceneNote('store load FAILED');
+    });
+
+  const timer = new Timer();
   let frames = 0;
   let last = performance.now();
   renderer.setAnimationLoop(() => {
+    timer.update();
+    runFrameHooks(Math.min(0.1, timer.getDelta()), timer.getElapsed());
     renderer.render(scene, camera);
     frames++;
     const now = performance.now();
