@@ -5,6 +5,7 @@ import { BotApiSender } from './telegram.js';
 const cfg = loadConfig();
 const app = buildApp({
   catalogPath: cfg.catalogPath,
+  promosPath: cfg.promosPath,
   fallbackPath: cfg.fallbackPath,
   telegram: new BotApiSender(cfg.telegramToken, cfg.telegramChatId),
   trustProxy: cfg.trustProxy,

@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from './app.js';
 import { formatTelegramMessage } from './format.js';
 import type { Order } from './order.js';
@@ -29,6 +29,7 @@ beforeEach(async () => {
 const make = (tg: TelegramSender = telegram) =>
   buildApp({
     catalogPath: path.join(dir, 'catalog.json'),
+    promosPath: path.join(dir, 'promos.json'),
     fallbackPath: path.join(dir, 'fb', 'orders-fallback.jsonl'),
     telegram: tg,
   });
@@ -115,6 +116,99 @@ describe('POST /api/order', () => {
     const app = make();
     for (let i = 0; i < 5; i++) expect((await post(app, valid())).statusCode).toBe(200);
     expect((await post(app, valid())).statusCode).toBe(429);
+  });
+});
+
+const KEY = '3b241101-e2bb-4255-8caf-4136c566a962';
+const fbLines = async () =>
+  (await readFile(path.join(dir, 'fb', 'orders-fallback.jsonl'), 'utf8')).trim().split('\n');
+
+describe('idempotency', () => {
+  it('retry after Telegram failure: same orderId, one fallback line, then delivered', async () => {
+    let fail = true;
+    const tg: TelegramSender = {
+      send: async (o) => {
+        if (fail) throw new Error('down');
+        sent.push(o);
+      },
+    };
+    const app = make(tg);
+    const body = { ...valid(), idempotencyKey: KEY };
+    const r1 = await post(app, body);
+    const r2 = await post(app, body);
+    expect([r1.statusCode, r2.statusCode]).toEqual([502, 502]);
+    expect(r1.json().orderId).toBe('HV-000001');
+    expect(r2.json().orderId).toBe('HV-000001');
+    expect(await fbLines()).toHaveLength(1);
+    fail = false;
+    const r3 = await post(app, body);
+    expect(r3.json()).toEqual({ orderId: 'HV-000001' });
+    expect(sent).toHaveLength(1);
+    expect(await fbLines()).toHaveLength(1);
+  });
+
+  it('retry after success sends nothing again', async () => {
+    const app = make();
+    const body = { ...valid(), idempotencyKey: KEY };
+    expect((await post(app, body)).json()).toEqual({ orderId: 'HV-000001' });
+    expect((await post(app, body)).json()).toEqual({ orderId: 'HV-000001' });
+    expect(sent).toHaveLength(1);
+  });
+
+  it('same key with a different body is 409', async () => {
+    const app = make();
+    await post(app, { ...valid(), idempotencyKey: KEY });
+    const b = { ...valid(), idempotencyKey: KEY };
+    b.items[0]!.qty = 3;
+    expect((await post(app, b)).statusCode).toBe(409);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('rejects a malformed key', async () => {
+    expect((await post(make(), { ...valid(), idempotencyKey: 'abc' })).statusCode).toBe(400);
+  });
+});
+
+describe('promos', () => {
+  afterEach(() => vi.useRealTimers());
+
+  const withPromo = async () => {
+    await writeFile(
+      path.join(dir, 'promos.json'),
+      JSON.stringify({
+        version: 1,
+        promos: [
+          {
+            id: 'p',
+            productId: 'milk',
+            oldPrice: 14990,
+            newPrice: 11990,
+            startsAt: '2027-01-10',
+            endsAt: '2027-01-31',
+          },
+        ],
+      }),
+    );
+  };
+
+  it('applies the promo inside its Tashkent-date window only', async () => {
+    await withPromo();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const app = make();
+    const totals: number[] = [];
+    for (const t of [
+      '2027-01-09T18:59:00Z', // 23:59 Jan 9 Tashkent: before
+      '2027-01-09T19:00:00Z', // 00:00 Jan 10 Tashkent: start
+      '2027-01-31T18:59:00Z', // 23:59 Jan 31 Tashkent: last minute
+      '2027-01-31T19:00:00Z', // Feb 1 Tashkent: ended
+    ]) {
+      vi.setSystemTime(new Date(t));
+      await post(app, valid());
+      totals.push(sent.at(-1)!.total);
+    }
+    expect(totals).toEqual([29980, 23980, 23980, 29980]);
+    expect(sent[1]?.items[0]).toMatchObject({ unitPrice: 11990, oldPrice: 14990 });
+    expect(formatTelegramMessage(sent[1]!)).toContain("<s>14 990 so'm</s> 11 990 so'm");
   });
 });
 

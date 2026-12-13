@@ -4,11 +4,22 @@ import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import { Catalog } from './catalog.js';
 import { OrderCounter } from './counter.js';
-import { buildOrder, maskPhone, orderBodySchema, OrderError, type OrderBody } from './order.js';
+import { IdempotencyStore } from './idempotency.js';
+import { Promos } from './promos.js';
+import {
+  buildOrder,
+  maskPhone,
+  orderBodySchema,
+  OrderError,
+  orderHash,
+  type OrderBody,
+} from './order.js';
 import type { TelegramSender } from './telegram.js';
 
 export interface AppOptions {
   catalogPath: string;
+  /** Defaults to a non-existent path = no promos. */
+  promosPath?: string;
   fallbackPath: string;
   telegram: TelegramSender;
   /** true = trust only the first proxy hop (nginx overwrites X-Forwarded-For). */
@@ -31,6 +42,10 @@ export function buildApp(opts: AppOptions): FastifyInstance {
     ajv: { customOptions: { removeAdditional: false, coerceTypes: false, useDefaults: false } },
   });
   const catalog = new Catalog(opts.catalogPath);
+  const promos = new Promos(
+    opts.promosPath ?? path.join(path.dirname(opts.catalogPath), 'promos.json'),
+  );
+  const idem = new IdempotencyStore(path.join(path.dirname(opts.fallbackPath), 'idempotency.json'));
   const counter = new OrderCounter(path.join(path.dirname(opts.fallbackPath), 'order-counter.txt'));
 
   app.setErrorHandler((err: FastifyError, req, reply) => {
@@ -61,38 +76,63 @@ export function buildApp(opts: AppOptions): FastifyInstance {
         config: { rateLimit: { max: opts.rateLimitMax ?? 5, timeWindow: '1 minute' } },
       },
       async (req, reply) => {
-        let order;
-        try {
-          order = await buildOrder(req.body, catalog, '');
-        } catch (e) {
-          if (e instanceof OrderError) {
-            return reply.code(400).send({ error: e.code, message: e.message });
+        const key = req.body.idempotencyKey;
+        const handle = async () => {
+          let order;
+          try {
+            order = await buildOrder(req.body, catalog, promos, '', new Date());
+          } catch (e) {
+            if (e instanceof OrderError) {
+              return reply.code(400).send({ error: e.code, message: e.message });
+            }
+            throw e;
           }
-          throw e;
-        }
-        const orderId = await counter.next(); // only valid orders consume a number
-        order.orderId = orderId;
-        try {
-          await opts.telegram.send(order);
-        } catch (e) {
-          await mkdir(path.dirname(opts.fallbackPath), { recursive: true });
-          await appendFile(opts.fallbackPath, JSON.stringify(order) + '\n');
-          req.log.warn(
-            { orderId, phone: maskPhone(order.customer.phone), reason: (e as Error).message },
-            'telegram failed, order saved to fallback',
+          const hash = orderHash(order);
+          const prev = key ? await idem.get(key) : undefined;
+          if (prev && prev.hash !== hash) {
+            return reply.code(409).send({
+              error: 'idempotency_conflict',
+              message: 'Idempotency key was already used with a different order',
+            });
+          }
+          if (prev?.delivered) return { orderId: prev.orderId };
+
+          // only valid orders consume a number; a retry reuses its number
+          const orderId = prev?.orderId ?? (await counter.next());
+          order.orderId = orderId;
+          let fallbackWritten = prev?.fallbackWritten ?? false;
+          let delivered = false;
+          try {
+            await opts.telegram.send(order);
+            delivered = true;
+          } catch (e) {
+            if (!fallbackWritten) {
+              await mkdir(path.dirname(opts.fallbackPath), { recursive: true });
+              await appendFile(opts.fallbackPath, JSON.stringify(order) + '\n');
+              fallbackWritten = true;
+            }
+            req.log.warn(
+              { orderId, phone: maskPhone(order.customer.phone), reason: (e as Error).message },
+              'telegram failed, order saved to fallback',
+            );
+          }
+          if (key)
+            await idem.set(key, { orderId, delivered, hash, fallbackWritten, ts: Date.now() });
+          if (!delivered) {
+            return reply.code(502).send({
+              error: 'telegram_unavailable',
+              orderId,
+              retry: true,
+              message: RETRY_MESSAGE[order.lang],
+            });
+          }
+          req.log.info(
+            { orderId, phone: maskPhone(order.customer.phone), total: order.total },
+            'order sent',
           );
-          return reply.code(502).send({
-            error: 'telegram_unavailable',
-            orderId,
-            retry: true,
-            message: RETRY_MESSAGE[order.lang],
-          });
-        }
-        req.log.info(
-          { orderId, phone: maskPhone(order.customer.phone), total: order.total },
-          'order sent',
-        );
-        return { orderId };
+          return { orderId };
+        };
+        return key ? idem.withLock(key, handle) : handle();
       },
     );
   });

@@ -9,6 +9,7 @@ export interface Config {
   port: number;
   host: string;
   catalogPath: string;
+  promosPath: string;
   fallbackPath: string;
   trustProxy: boolean;
   telegramToken: string | undefined;
@@ -21,6 +22,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: Number.isInteger(port) && port > 0 ? port : 3000,
     host: env.HOST || '0.0.0.0',
     catalogPath: env.CATALOG_PATH || path.resolve(apiRoot, '../web/public/data/catalog.json'),
+    promosPath: env.PROMOS_PATH || path.resolve(apiRoot, '../web/public/data/promos.json'),
     fallbackPath: env.ORDERS_FALLBACK_PATH || path.resolve(apiRoot, 'data/orders-fallback.jsonl'),
     trustProxy: env.TRUST_PROXY === 'true',
     telegramToken: env.TELEGRAM_BOT_TOKEN || undefined,

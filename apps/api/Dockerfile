@@ -5,7 +5,7 @@ WORKDIR /repo
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
-RUN npm ci -w @havas/api --include-workspace-root=false
+RUN npm ci -w @havas/api --include-workspace-root
 COPY apps/api apps/api
 RUN npm run build -w @havas/api
 

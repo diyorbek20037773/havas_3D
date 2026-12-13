@@ -31,7 +31,9 @@ export function formatTashkent(iso: string): string {
 export function formatTelegramMessage(o: Order): string {
   const lines = o.items.map(
     (i) =>
-      `• ${escapeHtml(i.name)} — ${i.qty} × ${formatPrice(i.unitPrice)} = ${formatPrice(i.sum)}`,
+      `• ${escapeHtml(i.name)} — ${i.qty} × ${
+        i.oldPrice !== undefined ? `<s>${formatPrice(i.oldPrice)}</s> ` : ''
+      }${formatPrice(i.unitPrice)} = ${formatPrice(i.sum)}`,
   );
   return [
     '🧪 <b>DEMO BUYURTMA</b>',
