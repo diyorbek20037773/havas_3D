@@ -1,7 +1,7 @@
-# syntax=docker/dockerfile:1
 # Build context: repository root (see deploy/docker-compose.yml)
 FROM node:22-alpine AS build
 WORKDIR /repo
+ENV NPM_CONFIG_FETCH_RETRIES=6 NPM_CONFIG_FETCH_RETRY_MINTIMEOUT=2000 NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_AUDIT=false
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
@@ -11,6 +11,7 @@ RUN npm run build -w @havas/api
 
 FROM node:22-alpine AS deps
 WORKDIR /repo
+ENV NPM_CONFIG_FETCH_RETRIES=6 NPM_CONFIG_FETCH_RETRY_MINTIMEOUT=2000 NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_AUDIT=false
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
