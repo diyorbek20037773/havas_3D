@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from './app.js';
-import { appendFallback } from './fallback.js';
+import { readdir, utimes } from 'node:fs/promises';
+import { appendFallback, pruneRotated } from './fallback.js';
 import { formatTelegramMessage, formatTelegramMessages } from './format.js';
 import { IdempotencyStore } from './idempotency.js';
 import { rateLimitKey } from './ratelimit.js';
@@ -308,5 +309,58 @@ describe('hardening', () => {
       'b',
     );
     expect((await readFile(f, 'utf8')).trim()).toBe('c');
+  });
+});
+
+describe('round 3', () => {
+  afterEach(() => vi.useRealTimers());
+  const entry = (n: number) => ({
+    orderId: `HV-${n}`,
+    delivered: true,
+    hash: 'h',
+    fallbackWritten: false,
+    ts: Date.now(),
+  });
+
+  it('get() treats entries older than 24 h as absent', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-01T00:00:00Z'));
+    const s = new IdempotencyStore(path.join(dir, 'ttl.jsonl'));
+    await s.set('k', entry(1));
+    vi.setSystemTime(new Date('2027-01-01T23:59:00Z'));
+    expect(await s.get('k')).toBeDefined();
+    vi.setSystemTime(new Date('2027-01-02T00:01:00Z'));
+    expect(await s.get('k')).toBeUndefined();
+  });
+
+  it('concurrent writes during compaction lose no key', async () => {
+    const f = path.join(dir, 'conc.jsonl');
+    const s = new IdempotencyStore(f, 5); // compacts every ~10 writes
+    await Promise.all(Array.from({ length: 5 }, (_, i) => s.set(`k${i}`, entry(i))));
+    // cap 5 evicts, so use a roomy store to check durability under compaction
+    const f2 = path.join(dir, 'conc2.jsonl');
+    const s2 = new IdempotencyStore(f2, 50);
+    const keys = Array.from({ length: 120 }, (_, i) => `k${i}`);
+    await Promise.all(keys.slice(0, 40).map((k, i) => s2.set(k, entry(i))));
+    await Promise.all(keys.slice(40).map((k, i) => s2.set(k, entry(i))));
+    const again = new IdempotencyStore(f2, 50);
+    for (const k of keys.slice(-50)) expect(await again.get(k)).toBeDefined();
+    expect((await readFile(f2, 'utf8')).trim().split('\n').length).toBeLessThanOrEqual(100);
+  });
+
+  it('prunes rotated files older than the retention period', async () => {
+    const d = path.join(dir, 'ret');
+    await appendFallback(path.join(d, 'x.jsonl'), 'a');
+    const old = path.join(d, 'orders-20250101-0000.jsonl');
+    const fresh = path.join(d, 'orders-20260101-0000.jsonl');
+    const other = path.join(d, 'orders-fallback.jsonl');
+    for (const p of [old, fresh, other]) await writeFile(p, 'x');
+    const ago = (days: number) => new Date(Date.now() - days * 86400_000);
+    await utimes(old, ago(40), ago(40));
+    await utimes(fresh, ago(5), ago(5));
+    await utimes(other, ago(90), ago(90));
+    await pruneRotated(d, 30);
+    const left = (await readdir(d)).sort();
+    expect(left).toEqual(['orders-20260101-0000.jsonl', 'orders-fallback.jsonl', 'x.jsonl']);
   });
 });

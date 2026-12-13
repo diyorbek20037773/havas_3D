@@ -9,6 +9,7 @@ export interface Config {
   port: number;
   host: string;
   catalogPath: string;
+  ordersRetentionDays: number;
   promosPath: string;
   fallbackPath: string;
   trustProxy: boolean;
@@ -21,6 +22,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     port: Number.isInteger(port) && port > 0 ? port : 3000,
     host: env.HOST || '0.0.0.0',
+    // TODO(havas): confirm retention period for rotated order files.
+    ordersRetentionDays:
+      Number(env.ORDERS_RETENTION_DAYS) > 0 ? Number(env.ORDERS_RETENTION_DAYS) : 30,
     catalogPath: env.CATALOG_PATH || path.resolve(apiRoot, '../web/public/data/catalog.json'),
     promosPath: env.PROMOS_PATH || path.resolve(apiRoot, '../web/public/data/promos.json'),
     fallbackPath: env.ORDERS_FALLBACK_PATH || path.resolve(apiRoot, 'data/orders-fallback.jsonl'),

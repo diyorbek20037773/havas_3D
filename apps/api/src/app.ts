@@ -3,7 +3,7 @@ import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import { Catalog } from './catalog.js';
 import { OrderCounter } from './counter.js';
-import { appendFallback } from './fallback.js';
+import { appendFallback, pruneRotated } from './fallback.js';
 import { rateLimitKey } from './ratelimit.js';
 import { IdempotencyStore } from './idempotency.js';
 import { Promos } from './promos.js';
@@ -19,6 +19,8 @@ import type { TelegramSender } from './telegram.js';
 
 export interface AppOptions {
   catalogPath: string;
+  /** Days to keep rotated orders-*.jsonl files (default 30). */
+  retentionDays?: number;
   /** Defaults to a non-existent path = no promos. */
   promosPath?: string;
   fallbackPath: string;
@@ -49,6 +51,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   const idem = new IdempotencyStore(
     path.join(path.dirname(opts.fallbackPath), 'idempotency.jsonl'),
   );
+  void pruneRotated(path.dirname(opts.fallbackPath), opts.retentionDays ?? 30);
   const counter = new OrderCounter(path.join(path.dirname(opts.fallbackPath), 'order-counter.txt'));
 
   app.setErrorHandler((err: FastifyError, req, reply) => {
@@ -116,7 +119,13 @@ export function buildApp(opts: AppOptions): FastifyInstance {
             delivered = true;
           } catch (e) {
             if (!fallbackWritten) {
-              await appendFallback(opts.fallbackPath, JSON.stringify(order));
+              await appendFallback(
+                opts.fallbackPath,
+                JSON.stringify(order),
+                undefined,
+                undefined,
+                opts.retentionDays,
+              );
               fallbackWritten = true;
             }
             req.log.warn(

@@ -21,6 +21,7 @@ export const MAX_ENTRIES = 10_000;
 export class IdempotencyStore {
   private map: Map<string, KeyEntry> | undefined;
   private journalLines = 0;
+  private queue: Promise<unknown> = Promise.resolve();
   private locks = new Map<string, Promise<unknown>>();
 
   constructor(
@@ -43,10 +44,19 @@ export class IdempotencyStore {
 
   async get(key: string): Promise<KeyEntry | undefined> {
     const m = await this.load();
-    return m.get(key);
+    const e = m.get(key);
+    if (e && e.ts < Date.now() - TTL_MS) return undefined; // expired, not yet pruned
+    return e;
   }
 
-  async set(key: string, entry: KeyEntry): Promise<void> {
+  /** All journal writes and compaction run through one queue. */
+  set(key: string, entry: KeyEntry): Promise<void> {
+    const run = this.queue.then(() => this.doSet(key, entry));
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async doSet(key: string, entry: KeyEntry): Promise<void> {
     const m = await this.load();
     m.delete(key); // re-insert so Map order == recency
     m.set(key, entry);
