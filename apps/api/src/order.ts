@@ -78,7 +78,11 @@ export class OrderError extends Error {
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
 
 export function cleanText(s: string): string {
-  return s.replace(CONTROL, ' ').replace(/\s+/g, ' ').trim();
+  return s
+    .replace(CONTROL, ' ')
+    .replace(/(?![\u200c\u200d])\p{Cf}/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /** "+998 90-123-45-67" -> "+998901234567"; null when not a valid UZ number. */

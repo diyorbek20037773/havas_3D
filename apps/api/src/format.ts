@@ -27,15 +27,49 @@ export function formatTashkent(iso: string): string {
   return `${g('day')}.${g('month')}.${g('year')} ${g('hour')}:${g('minute')}`;
 }
 
-/** Telegram HTML message; every user-supplied field is escaped. */
+export const TELEGRAM_LIMIT = 4096;
+
+/**
+ * Telegram HTML messages; every user-supplied field is escaped. Split into
+ * several messages (in order) when over the 4096-char limit; each part is a
+ * valid HTML fragment because it breaks only between whole lines.
+ */
+export function formatTelegramMessages(o: Order, limit = TELEGRAM_LIMIT): string[] {
+  const { head, items, foot } = telegramParts(o);
+  const budget = limit - 40; // room for the "(i/n)" continuation header
+  const blocks = [head, ...items, foot];
+  const chunks: string[] = [];
+  let cur = '';
+  for (const b of blocks) {
+    if (cur && cur.length + 1 + b.length > budget) {
+      chunks.push(cur);
+      cur = b;
+    } else {
+      cur = cur ? `${cur}\n${b}` : b;
+    }
+  }
+  chunks.push(cur);
+  if (chunks.length === 1) return chunks;
+  return chunks.map((c, i) =>
+    i === 0
+      ? `${c}\n(1/${chunks.length})`
+      : `<b>${escapeHtml(o.orderId)}</b> (${i + 1}/${chunks.length})\n${c}`,
+  );
+}
+
 export function formatTelegramMessage(o: Order): string {
+  const { head, items, foot } = telegramParts(o);
+  return [head, ...items, foot].join('\n');
+}
+
+function telegramParts(o: Order): { head: string; items: string[]; foot: string } {
   const lines = o.items.map(
     (i) =>
       `• ${escapeHtml(i.name)} — ${i.qty} × ${
         i.oldPrice !== undefined ? `<s>${formatPrice(i.oldPrice)}</s> ` : ''
       }${formatPrice(i.unitPrice)} = ${formatPrice(i.sum)}`,
   );
-  return [
+  const head = [
     '🧪 <b>DEMO BUYURTMA</b>',
     `<b>${escapeHtml(o.orderId)}</b>`,
     '',
@@ -43,10 +77,10 @@ export function formatTelegramMessage(o: Order): string {
     `Telefon: ${escapeHtml(o.customer.phone)}`,
     `Manzil: ${escapeHtml(o.customer.address)}`,
     `Til: ${o.lang}`,
-    '',
-    ...lines,
-    '',
+  ].join('\n');
+  const foot = [
     `<b>Jami: ${formatPrice(o.total)}</b>`,
     `Vaqt: ${formatTashkent(o.createdAt)} (Asia/Tashkent)`,
   ].join('\n');
+  return { head: `${head}\n`, items: lines, foot: `\n${foot}` };
 }

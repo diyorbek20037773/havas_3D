@@ -1,9 +1,10 @@
-import { appendFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import { Catalog } from './catalog.js';
 import { OrderCounter } from './counter.js';
+import { appendFallback } from './fallback.js';
+import { rateLimitKey } from './ratelimit.js';
 import { IdempotencyStore } from './idempotency.js';
 import { Promos } from './promos.js';
 import {
@@ -45,7 +46,9 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   const promos = new Promos(
     opts.promosPath ?? path.join(path.dirname(opts.catalogPath), 'promos.json'),
   );
-  const idem = new IdempotencyStore(path.join(path.dirname(opts.fallbackPath), 'idempotency.json'));
+  const idem = new IdempotencyStore(
+    path.join(path.dirname(opts.fallbackPath), 'idempotency.jsonl'),
+  );
   const counter = new OrderCounter(path.join(path.dirname(opts.fallbackPath), 'order-counter.txt'));
 
   app.setErrorHandler((err: FastifyError, req, reply) => {
@@ -73,7 +76,13 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       '/api/order',
       {
         schema: { body: orderBodySchema },
-        config: { rateLimit: { max: opts.rateLimitMax ?? 5, timeWindow: '1 minute' } },
+        config: {
+          rateLimit: {
+            max: opts.rateLimitMax ?? 5,
+            timeWindow: '1 minute',
+            keyGenerator: (req: { ip: string }) => rateLimitKey(req.ip),
+          },
+        },
       },
       async (req, reply) => {
         const key = req.body.idempotencyKey;
@@ -107,8 +116,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
             delivered = true;
           } catch (e) {
             if (!fallbackWritten) {
-              await mkdir(path.dirname(opts.fallbackPath), { recursive: true });
-              await appendFile(opts.fallbackPath, JSON.stringify(order) + '\n');
+              await appendFallback(opts.fallbackPath, JSON.stringify(order));
               fallbackWritten = true;
             }
             req.log.warn(

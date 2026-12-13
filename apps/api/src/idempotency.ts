@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export interface KeyEntry {
@@ -10,13 +10,23 @@ export interface KeyEntry {
 }
 
 const TTL_MS = 24 * 3600 * 1000;
+export const MAX_ENTRIES = 10_000;
 
-/** Persisted idempotency-key store; entries older than 24 h are pruned. */
+/**
+ * Persisted idempotency-key store. Append-only JSONL journal (O(1) write per
+ * order; the last line for a key wins). Entries older than 24 h are pruned,
+ * at most MAX_ENTRIES are kept (oldest evicted first), and the journal is
+ * compacted when it grows past 2x the cap, so the file stays bounded.
+ */
 export class IdempotencyStore {
   private map: Map<string, KeyEntry> | undefined;
+  private journalLines = 0;
   private locks = new Map<string, Promise<unknown>>();
 
-  constructor(private readonly filePath: string) {}
+  constructor(
+    private readonly filePath: string,
+    private readonly maxEntries = MAX_ENTRIES,
+  ) {}
 
   /** Serializes work per key so concurrent retries cannot double-send. */
   async withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
@@ -38,29 +48,56 @@ export class IdempotencyStore {
 
   async set(key: string, entry: KeyEntry): Promise<void> {
     const m = await this.load();
+    m.delete(key); // re-insert so Map order == recency
     m.set(key, entry);
-    await this.save(m);
+    this.prune(m);
+    await mkdir(path.dirname(this.filePath), { recursive: true });
+    if (this.journalLines + 1 > this.maxEntries * 2) {
+      await this.compact(m);
+    } else {
+      await appendFile(this.filePath, JSON.stringify({ k: key, ...entry }) + '\n');
+      this.journalLines++;
+    }
+  }
+
+  private prune(m: Map<string, KeyEntry>): void {
+    const cutoff = Date.now() - TTL_MS;
+    for (const [k, v] of m) if (v.ts < cutoff) m.delete(k);
+    while (m.size > this.maxEntries) {
+      const oldest = m.keys().next().value;
+      if (oldest === undefined) break;
+      m.delete(oldest);
+    }
   }
 
   private async load(): Promise<Map<string, KeyEntry>> {
     if (!this.map) {
       this.map = new Map();
       try {
-        const raw = JSON.parse(await readFile(this.filePath, 'utf8')) as Record<string, KeyEntry>;
-        for (const [k, v] of Object.entries(raw)) this.map.set(k, v);
+        const text = await readFile(this.filePath, 'utf8');
+        for (const line of text.split('\n')) {
+          if (!line) continue;
+          this.journalLines++;
+          try {
+            const { k, ...entry } = JSON.parse(line) as { k: string } & KeyEntry;
+            this.map.delete(k);
+            this.map.set(k, entry);
+          } catch {
+            /* skip a torn line */
+          }
+        }
       } catch {
         /* first run */
       }
     }
-    const cutoff = Date.now() - TTL_MS;
-    for (const [k, v] of this.map) if (v.ts < cutoff) this.map.delete(k);
     return this.map;
   }
 
-  private async save(m: Map<string, KeyEntry>): Promise<void> {
-    await mkdir(path.dirname(this.filePath), { recursive: true });
+  private async compact(m: Map<string, KeyEntry>): Promise<void> {
+    const body = [...m].map(([k, v]) => JSON.stringify({ k, ...v })).join('\n');
     const tmp = `${this.filePath}.tmp`;
-    await writeFile(tmp, JSON.stringify(Object.fromEntries(m)));
+    await writeFile(tmp, body ? body + '\n' : '');
     await rename(tmp, this.filePath);
+    this.journalLines = m.size;
   }
 }

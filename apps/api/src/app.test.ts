@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from './app.js';
-import { formatTelegramMessage } from './format.js';
+import { appendFallback } from './fallback.js';
+import { formatTelegramMessage, formatTelegramMessages } from './format.js';
+import { IdempotencyStore } from './idempotency.js';
+import { rateLimitKey } from './ratelimit.js';
+import { cleanText } from './order.js';
 import type { Order } from './order.js';
 import type { TelegramSender } from './telegram.js';
 
@@ -229,5 +233,80 @@ describe('telegram message', () => {
     expect(m).toContain('Non &lt;b&gt;');
     expect(m).toContain("14 990 so'm");
     expect(m).toContain('15:00'); // Asia/Tashkent = UTC+5
+  });
+});
+
+describe('hardening', () => {
+  it('rate-limit key groups IPv6 by /64, leaves IPv4', () => {
+    expect(rateLimitKey('203.0.113.7')).toBe('203.0.113.7');
+    expect(rateLimitKey('::ffff:203.0.113.7')).toBe('203.0.113.7');
+    const a = rateLimitKey('2001:db8:1:2:aaaa:bbbb:cccc:dddd');
+    expect(a).toBe(rateLimitKey('2001:db8:1:2::1'));
+    expect(a).not.toBe(rateLimitKey('2001:db8:1:3::1'));
+    expect(rateLimitKey('::1')).toBe('0:0:0:0::/64');
+  });
+
+  it('splits long Telegram messages into valid, ordered parts', () => {
+    const items = Array.from({ length: 100 }, (_, i) => ({
+      productId: `p${i}`,
+      name: `Mahsulot <${i}> ${'x'.repeat(60)}`,
+      qty: 1,
+      unitPrice: 1000,
+      oldPrice: 2000,
+      sum: 1000,
+    }));
+    const o: Order = {
+      orderId: 'HV-000009',
+      createdAt: '2026-01-01T10:00:00Z',
+      lang: 'uz',
+      customer: { name: 'A', phone: '+998901234567', address: 'B' },
+      items,
+      total: 100000,
+    };
+    const parts = formatTelegramMessages(o);
+    expect(parts.length).toBeGreaterThan(1);
+    for (const p of parts) {
+      expect(p.length).toBeLessThanOrEqual(4096);
+      expect(p.match(/<s>/g)?.length ?? 0).toBe(p.match(/<\/s>/g)?.length ?? 0);
+      expect(p.match(/<b>/g)?.length ?? 0).toBe(p.match(/<\/b>/g)?.length ?? 0);
+    }
+    const all = parts.join('\n');
+    expect(all).toContain('Mahsulot &lt;0&gt;');
+    expect(all).toContain('Mahsulot &lt;99&gt;');
+    expect(all.indexOf('&lt;0&gt;')).toBeLessThan(all.indexOf('&lt;99&gt;'));
+    expect(parts.at(-1)).toContain('Jami');
+  });
+
+  it('strips bidi/format chars but keeps ZWJ and ZWNJ', () => {
+    expect(cleanText('A‮b⁦c​d﻿e‍f‌g')).toBe('Abcde‍f‌g');
+  });
+
+  it('idempotency store is capped, evicting the oldest', async () => {
+    const f = path.join(dir, 'idem.jsonl');
+    const s = new IdempotencyStore(f, 3);
+    const e = (n: number) => ({
+      orderId: `HV-${n}`,
+      delivered: true,
+      hash: 'h',
+      fallbackWritten: false,
+      ts: Date.now(),
+    });
+    for (let i = 1; i <= 10; i++) await s.set(`k${i}`, e(i));
+    expect(await s.get('k1')).toBeUndefined();
+    expect((await s.get('k10'))?.orderId).toBe('HV-10');
+    const reloaded = new IdempotencyStore(f, 3);
+    expect(await reloaded.get('k8')).toBeDefined();
+    expect((await readFile(f, 'utf8')).trim().split('\n').length).toBeLessThanOrEqual(6);
+  });
+
+  it('rotates the fallback file at the size limit', async () => {
+    const f = path.join(dir, 'rot', 'orders-fallback.jsonl');
+    await appendFallback(f, 'a'.repeat(50), 100, new Date('2026-03-04T05:06:00Z'));
+    await appendFallback(f, 'b'.repeat(60), 100, new Date('2026-03-04T05:06:00Z'));
+    await appendFallback(f, 'c', 100, new Date('2026-03-04T05:06:00Z'));
+    expect(await readFile(path.join(dir, 'rot', 'orders-20260304-0506.jsonl'), 'utf8')).toContain(
+      'b',
+    );
+    expect((await readFile(f, 'utf8')).trim()).toBe('c');
   });
 });

@@ -24,7 +24,7 @@ WORKDIR /app/apps/api
 COPY --from=deps /repo/node_modules /app/node_modules
 COPY --from=build /repo/apps/api/dist ./dist
 COPY apps/api/package.json ./package.json
-RUN mkdir -p /orders /app/data && chown node:node /orders
+RUN mkdir -p /orders /app/data && chown node:node /orders && chmod 700 /orders
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \

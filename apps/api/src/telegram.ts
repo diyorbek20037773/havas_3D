@@ -1,4 +1,4 @@
-import { formatTelegramMessage } from './format.js';
+import { formatTelegramMessages } from './format.js';
 import type { Order } from './order.js';
 
 export interface TelegramSender {
@@ -15,6 +15,10 @@ export class BotApiSender implements TelegramSender {
 
   async send(order: Order): Promise<void> {
     if (!this.token || !this.chatId) throw new Error('telegram not configured');
+    for (const text of formatTelegramMessages(order)) await this.sendOne(text);
+  }
+
+  private async sendOne(text: string): Promise<void> {
     let res: Response;
     try {
       res = await fetch(`https://api.telegram.org/bot${this.token}/sendMessage`, {
@@ -22,7 +26,7 @@ export class BotApiSender implements TelegramSender {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           chat_id: this.chatId,
-          text: formatTelegramMessage(order),
+          text,
           parse_mode: 'HTML',
           disable_web_page_preview: true,
         }),
