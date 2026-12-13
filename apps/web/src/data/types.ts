@@ -26,6 +26,8 @@ export interface Promo {
   productId: string;
   oldPrice: number;
   newPrice: number;
-  /** ISO date (YYYY-MM-DD), last day of the promo. */
+  /** ISO date (YYYY-MM-DD), first day (inclusive), optional. */
+  startsAt?: string;
+  /** ISO date (YYYY-MM-DD), last day (inclusive). */
   endsAt: string;
 }

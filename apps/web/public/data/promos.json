@@ -1,5 +1,5 @@
 {
-  "_todo": "TODO(havas): demo promotions; real products, prices and dates to come. The server prices orders from catalog.json only, so promo prices are NOT applied to orders yet.",
+  "_todo": "TODO(havas): demo promotions; real products, prices and dates to come. The server applies active promos from this file when pricing orders.",
   "version": 1,
   "promos": [
     {

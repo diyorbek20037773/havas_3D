@@ -85,9 +85,30 @@ test('full order against the API without Telegram token shows the retry state', 
   await form.getByLabel('Telefon').fill('901234567');
   await expect(form.getByLabel('Telefon')).toHaveValue('+998 90 123 45 67');
   await form.getByLabel('Manzil').fill("Toshkent, test ko'chasi 1");
-  const sent = page.waitForResponse('**/api/order');
-  await form.getByRole('button', { name: 'Buyurtma yuborish' }).click();
-  expect((await sent).status()).toBe(502);
-  await expect(form.getByTestId('order-error')).toContainText('operatorga yetkazib');
-  await expect(form.getByRole('button', { name: 'Qayta urinish' })).toBeVisible();
+  const orderIds: string[] = [];
+  const keys: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith('/api/order')) {
+      keys.push((r.postDataJSON() as { idempotencyKey: string }).idempotencyKey);
+    }
+  });
+  page.on('response', async (r) => {
+    if (r.url().endsWith('/api/order')) {
+      orderIds.push(((await r.json()) as { orderId: string }).orderId);
+    }
+  });
+  const submit = form.getByRole('button', { name: 'Buyurtma yuborish' });
+  const first = page.waitForResponse('**/api/order');
+  await submit.click();
+  expect((await first).status()).toBe(502);
+  await expect(form.getByTestId('order-error')).toContainText(/Buyurtma HV-\d+ qabul qilindi/);
+  const retry = form.getByRole('button', { name: 'Qayta urinish' });
+  await expect(retry).toBeVisible();
+  const second = page.waitForResponse('**/api/order');
+  await retry.click();
+  expect((await second).status()).toBe(502);
+  await expect(form.getByTestId('order-error')).toContainText(/Buyurtma HV-\d+ qabul qilindi/);
+  await expect.poll(() => orderIds.length).toBe(2);
+  expect(orderIds[1]).toBe(orderIds[0]);
+  expect(keys[1]).toBe(keys[0]);
 });

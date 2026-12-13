@@ -12,7 +12,8 @@ export type OrderResult =
   | { kind: 'ok'; orderId: string }
   | { kind: 'validation'; fields: Partial<Record<FieldKey, true>>; code: string }
   | { kind: 'rate_limited' }
-  | { kind: 'telegram_unavailable' }
+  | { kind: 'telegram_unavailable'; orderId?: string }
+  | { kind: 'conflict' }
   | { kind: 'network' }
   | { kind: 'error' };
 
@@ -42,6 +43,7 @@ export async function submitOrder(
   items: { productId: string; qty: number }[],
   customer: Customer,
   lang: Lang,
+  idempotencyKey?: string,
 ): Promise<OrderResult> {
   const body = {
     items,
@@ -51,6 +53,7 @@ export async function submitOrder(
       address: customer.address.trim(),
     },
     lang,
+    ...(idempotencyKey ? { idempotencyKey } : {}),
   };
   let res: Response;
   try {
@@ -75,8 +78,9 @@ export async function submitOrder(
     return { kind: 'validation', code, fields: field ? { [field]: true } : {} };
   }
   if (res.status === 429) return { kind: 'rate_limited' };
+  if (res.status === 409) return { kind: 'conflict' };
   if (res.status === 502 && data.error === 'telegram_unavailable') {
-    return { kind: 'telegram_unavailable' };
+    return { kind: 'telegram_unavailable', ...(data.orderId ? { orderId: data.orderId } : {}) };
   }
   return { kind: 'error' };
 }

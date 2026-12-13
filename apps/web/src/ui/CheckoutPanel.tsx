@@ -7,7 +7,14 @@ import { closePanel, openPanel } from '../state/ui';
 import { Modal } from './Modal';
 
 type Failure =
-  'telegram' | 'network' | 'rateLimited' | 'generic' | 'server' | 'unknownProduct' | 'qty';
+  | 'telegram'
+  | 'network'
+  | 'rateLimited'
+  | 'generic'
+  | 'server'
+  | 'unknownProduct'
+  | 'qty'
+  | 'conflict';
 
 const RETRYABLE: Failure[] = ['telegram', 'network'];
 
@@ -23,6 +30,9 @@ export function CheckoutPanel() {
   const [status, setStatus] = useState<'idle' | 'sending' | 'done'>('idle');
   const [failure, setFailure] = useState<Failure | null>(null);
   const [orderId, setOrderId] = useState('');
+  const [pendingId, setPendingId] = useState('');
+  // One idempotency key per checkout attempt: reused on retry while body is unchanged.
+  const attempt = useRef<{ sig: string; key: string } | null>(null);
   const refs = {
     name: useRef<HTMLInputElement>(null),
     phone: useRef<HTMLInputElement>(null),
@@ -51,7 +61,16 @@ export function CheckoutPanel() {
     }
     setStatus('sending');
     setFailure(null);
-    const res = await submitOrder(cartItemsForOrder(), values, lang.value);
+    const items = cartItemsForOrder();
+    const sig = JSON.stringify([
+      items,
+      values.name.trim(),
+      formatPhone(values.phone),
+      values.address.trim(),
+      lang.value,
+    ]);
+    if (attempt.current?.sig !== sig) attempt.current = { sig, key: crypto.randomUUID() };
+    const res = await submitOrder(items, values, lang.value, attempt.current.key);
     switch (res.kind) {
       case 'ok':
         setOrderId(res.orderId);
@@ -75,7 +94,12 @@ export function CheckoutPanel() {
         setFailure('rateLimited');
         break;
       case 'telegram_unavailable':
+        setPendingId(res.orderId ?? '');
         setFailure('telegram');
+        break;
+      case 'conflict':
+        attempt.current = null;
+        setFailure('conflict');
         break;
       case 'network':
         setFailure('network');
@@ -180,7 +204,7 @@ export function CheckoutPanel() {
         </label>
         {failure && (
           <p class="error banner" role="alert" data-testid="order-error">
-            {t(`order.errors.${failure}`)}
+            {t(`order.errors.${failure}`, { id: pendingId })}
           </p>
         )}
         <p class="muted small">{t('order.demoNote')}</p>

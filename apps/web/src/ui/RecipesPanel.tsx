@@ -1,11 +1,13 @@
 import { useState } from 'preact/hooks';
-import { formatDate, formatPrice } from '../data/format';
+import { formatDate } from '../data/format';
+import { isPromoActive } from '../data/promo';
 import { productById, promos, recipes } from '../data/store';
 import type { Recipe } from '../data/types';
 import { lang, t } from '../i18n';
 import { addMany, MAX_QTY } from '../state/cart';
 import { highlightProducts, openProductCard } from '../state/ui';
 import { Modal } from './Modal';
+import { PriceTag } from './PriceTag';
 import { Stepper } from './Stepper';
 
 export function scaledItems(r: Recipe, portions: number): { productId: string; qty: number }[] {
@@ -80,8 +82,8 @@ function RecipeCard({ recipe }: { recipe: Recipe }) {
 
 export function RecipesPanel() {
   const [tab, setTab] = useState<'recipes' | 'promos'>('recipes');
-  const today = new Date().toISOString().slice(0, 10);
-  const active = promos.value.filter((p) => p.endsAt >= today);
+  const now = new Date();
+  const active = promos.value.filter((p) => isPromoActive(p, now));
   return (
     <Modal title={t('recipes.title')} testId="recipes-panel">
       <div class="tabs" role="tablist">
@@ -113,8 +115,7 @@ export function RecipesPanel() {
                 <div>
                   <strong>{prod.name[lang.value]}</strong>
                   <div>
-                    <s class="muted">{formatPrice(p.oldPrice, lang.value)}</s>{' '}
-                    <span class="price-sm promo-new">{formatPrice(p.newPrice, lang.value)}</span>
+                    <PriceTag unitPrice={p.newPrice} oldPrice={p.oldPrice} />
                   </div>
                   <span class="muted small">
                     {t('recipes.promoUntil', { date: formatDate(p.endsAt) })}

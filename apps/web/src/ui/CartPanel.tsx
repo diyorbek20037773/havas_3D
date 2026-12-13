@@ -2,6 +2,7 @@ import { formatPrice } from '../data/format';
 import { lang, t } from '../i18n';
 import { cartLines, cartTotal, clearCart, removeFromCart, setQty } from '../state/cart';
 import { openPanel } from '../state/ui';
+import { PriceTag } from './PriceTag';
 import { Modal } from './Modal';
 import { Stepper } from './Stepper';
 
@@ -14,11 +15,11 @@ export function CartPanel() {
       ) : (
         <>
           <ul class="list">
-            {lines.map(({ product, qty, sum }) => (
+            {lines.map(({ product, qty, sum, unitPrice, oldPrice }) => (
               <li key={product.id} class="cart-line" data-testid="cart-line">
                 <div class="cart-name">
                   <strong>{product.name[lang.value]}</strong>
-                  <span class="muted">{formatPrice(product.price, lang.value)}</span>
+                  <PriceTag unitPrice={unitPrice} oldPrice={oldPrice} />
                 </div>
                 <Stepper
                   value={qty}

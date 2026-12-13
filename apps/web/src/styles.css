@@ -258,6 +258,15 @@ textarea[aria-invalid='true'] {
   font-weight: 700;
   white-space: nowrap;
 }
+.promo-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--brand-orange, #e46022);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
 .promo-new {
   color: var(--brand-orange, #e46022);
 }

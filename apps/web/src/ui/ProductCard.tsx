@@ -1,9 +1,9 @@
 import { useState } from 'preact/hooks';
-import { formatPrice } from '../data/format';
 import { productById } from '../data/store';
 import { lang, t } from '../i18n';
 import { addToCart, cart } from '../state/cart';
 import { cardProductId, closePanel } from '../state/ui';
+import { PriceTag } from './PriceTag';
 import { Modal } from './Modal';
 import { Stepper } from './Stepper';
 
@@ -24,7 +24,9 @@ export function ProductCard() {
   const inCart = cart.value[product.id] ?? 0;
   return (
     <Modal title={name} testId="product-card">
-      <p class="price">{formatPrice(product.price, lang.value)}</p>
+      <p class="price" data-testid="card-price">
+        <PriceTag productId={product.id} price={product.price} />
+      </p>
       <p class="muted">{t('product.perUnit', { unit })}</p>
       <div class="row">
         <span id="qty-label">{t('product.qty')}</span>

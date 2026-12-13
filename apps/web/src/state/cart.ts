@@ -1,5 +1,6 @@
 import { computed, effect, signal } from '@preact/signals';
-import { productById } from '../data/store';
+import { activePromo } from '../data/promo';
+import { productById, promos } from '../data/store';
 
 export const MAX_QTY = 50;
 const STORAGE_KEY = 'havas.cart.v1';
@@ -67,7 +68,18 @@ export const cartCount = computed(() => Object.keys(cart.value).length);
 export const cartLines = computed(() =>
   Object.entries(cart.value).flatMap(([id, qty]) => {
     const product = productById.value.get(id);
-    return product ? [{ product, qty, sum: product.price * qty }] : [];
+    if (!product) return [];
+    const promo = activePromo(promos.value, id);
+    const unitPrice = promo?.newPrice ?? product.price;
+    return [
+      {
+        product,
+        qty,
+        unitPrice,
+        oldPrice: promo ? product.price : undefined,
+        sum: unitPrice * qty,
+      },
+    ];
   }),
 );
 

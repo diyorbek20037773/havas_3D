@@ -68,7 +68,9 @@ export const uz = {
       unknownProduct: 'Savatdagi mahsulot katalogda topilmadi. Savatni yangilang.',
       qty: "Miqdor 1 dan 50 gacha bo'lishi kerak",
       rateLimited: "So'rovlar juda ko'p. Bir daqiqadan keyin qayta urinib ko'ring.",
-      telegram: "Buyurtma qabul qilindi, lekin operatorga yetkazib bo'lmadi. Qayta urinib ko'ring.",
+      telegram: "Buyurtma {id} qabul qilindi, operatorga yuborishda xato. Qayta urinib ko'ring.",
+      conflict:
+        "Bu buyurtma kalitida boshqa ma'lumot yuborilgan. Savatni tekshirib, qayta yuboring.",
       network: "Server bilan aloqa yo'q. Internetni tekshirib, qayta urinib ko'ring.",
       generic: "Kutilmagan xatolik. Qayta urinib ko'ring.",
     },
@@ -90,6 +92,7 @@ export const uz = {
     show: "Do'konda ko'rsatish",
     missing: "Katalogda hozircha yo'q: {list}",
     promoUntil: '{date} gacha',
+    promoBadge: 'Aksiya',
     promoOpen: "Ko'rish",
     promoEmpty: "Hozircha aksiyalar yo'q",
   },
