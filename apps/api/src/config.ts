@@ -1,0 +1,29 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+// Works for both src/ (tsx) and dist/ (node): both sit directly under apps/api.
+const apiRoot = path.resolve(here, '..');
+
+export interface Config {
+  port: number;
+  host: string;
+  catalogPath: string;
+  fallbackPath: string;
+  trustProxy: boolean;
+  telegramToken: string | undefined;
+  telegramChatId: string | undefined;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const port = Number(env.PORT ?? 3000);
+  return {
+    port: Number.isInteger(port) && port > 0 ? port : 3000,
+    host: env.HOST || '0.0.0.0',
+    catalogPath: env.CATALOG_PATH || path.resolve(apiRoot, '../web/public/data/catalog.json'),
+    fallbackPath: env.ORDERS_FALLBACK_PATH || path.resolve(apiRoot, 'data/orders-fallback.jsonl'),
+    trustProxy: env.TRUST_PROXY === 'true',
+    telegramToken: env.TELEGRAM_BOT_TOKEN || undefined,
+    telegramChatId: env.TELEGRAM_CHAT_ID || undefined,
+  };
+}

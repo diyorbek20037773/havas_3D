@@ -1,0 +1,486 @@
+{
+  "_todo": "TODO(havas): demo prices and product list; real catalog to come",
+  "version": 1,
+  "products": [
+    {
+      "id": "veg-tomato-1kg",
+      "name": {
+        "uz": "Pomidor 1 kg",
+        "ru": "Помидоры 1 кг"
+      },
+      "category": "produce",
+      "price": 18990,
+      "unit": "kg",
+      "pack": "fruit",
+      "size": [0.07, 0.07, 0.07],
+      "material": "organic",
+      "label": {
+        "bg": "#d8d8d2",
+        "fg": "#4a5a3a",
+        "title": "POMIDOR",
+        "sub": "1 kg"
+      },
+      "demo": true
+    },
+    {
+      "id": "veg-potato-1kg",
+      "name": {
+        "uz": "Kartoshka 1 kg",
+        "ru": "Картофель 1 кг"
+      },
+      "category": "produce",
+      "price": 6990,
+      "unit": "kg",
+      "pack": "fruit",
+      "size": [0.08, 0.06, 0.06],
+      "material": "organic",
+      "label": {
+        "bg": "#d8d8d2",
+        "fg": "#6b5a3a",
+        "title": "KARTOSHKA",
+        "sub": "1 kg"
+      },
+      "demo": true
+    },
+    {
+      "id": "fruit-apple-1kg",
+      "name": {
+        "uz": "Olma 1 kg",
+        "ru": "Яблоки 1 кг"
+      },
+      "category": "produce",
+      "price": 16990,
+      "unit": "kg",
+      "pack": "fruit",
+      "size": [0.08, 0.07, 0.08],
+      "material": "organic",
+      "label": {
+        "bg": "#d8d8d2",
+        "fg": "#7a4a3a",
+        "title": "OLMA",
+        "sub": "1 kg"
+      },
+      "demo": true
+    },
+    {
+      "id": "bread-loaf",
+      "name": {
+        "uz": "Non (bo'lka)",
+        "ru": "Хлеб (батон)"
+      },
+      "category": "bakery",
+      "price": 5000,
+      "unit": "dona",
+      "pack": "loaf",
+      "size": [0.12, 0.09, 0.3],
+      "material": "bread",
+      "label": {
+        "bg": "#e3dccd",
+        "fg": "#6b4a2a",
+        "title": "NON",
+        "sub": "bo'lka"
+      },
+      "demo": true
+    },
+    {
+      "id": "bread-round",
+      "name": {
+        "uz": "Patir non",
+        "ru": "Лепёшка (патыр)"
+      },
+      "category": "bakery",
+      "price": 4000,
+      "unit": "dona",
+      "pack": "round_bread",
+      "size": [0.2, 0.05, 0.2],
+      "material": "bread",
+      "label": {
+        "bg": "#e3dccd",
+        "fg": "#6b4a2a",
+        "title": "PATIR",
+        "sub": "non"
+      },
+      "demo": true
+    },
+    {
+      "id": "milk-32-1l",
+      "name": {
+        "uz": "Sut 3,2% 1 l",
+        "ru": "Молоко 3,2% 1 л"
+      },
+      "category": "dairy",
+      "price": 14990,
+      "unit": "dona",
+      "pack": "brick",
+      "size": [0.07, 0.19, 0.07],
+      "material": "carton",
+      "label": {
+        "bg": "#f4f4f2",
+        "fg": "#1a4fa0",
+        "title": "SUT",
+        "sub": "3,2%"
+      },
+      "demo": true
+    },
+    {
+      "id": "kefir-1l",
+      "name": {
+        "uz": "Kefir 1 l",
+        "ru": "Кефир 1 л"
+      },
+      "category": "dairy",
+      "price": 13990,
+      "unit": "dona",
+      "pack": "bottle_pet",
+      "size": [0.085, 0.24, 0.085],
+      "material": "pet",
+      "label": {
+        "bg": "#f0f0ee",
+        "fg": "#3a6a4a",
+        "title": "KEFIR",
+        "sub": "1 l"
+      },
+      "demo": true
+    },
+    {
+      "id": "yogurt-400g",
+      "name": {
+        "uz": "Yogurt 400 g",
+        "ru": "Йогурт 400 г"
+      },
+      "category": "dairy",
+      "price": 11990,
+      "unit": "dona",
+      "pack": "tub",
+      "size": [0.09, 0.08, 0.09],
+      "material": "plastic",
+      "label": {
+        "bg": "#f2eee8",
+        "fg": "#9a4a6a",
+        "title": "YOGURT",
+        "sub": "400 g"
+      },
+      "demo": true
+    },
+    {
+      "id": "eggs-10",
+      "name": {
+        "uz": "Tuxum 10 dona",
+        "ru": "Яйца 10 шт"
+      },
+      "category": "dairy",
+      "price": 19990,
+      "unit": "dona",
+      "pack": "egg_tray",
+      "size": [0.25, 0.07, 0.1],
+      "material": "carton",
+      "label": {
+        "bg": "#cfc4ae",
+        "fg": "#5a4a3a",
+        "title": "TUXUM",
+        "sub": "10 dona"
+      },
+      "demo": true
+    },
+    {
+      "id": "sausage-boiled-500g",
+      "name": {
+        "uz": "Qaynatilgan kolbasa 500 g",
+        "ru": "Варёная колбаса 500 г"
+      },
+      "category": "meat",
+      "price": 54990,
+      "unit": "dona",
+      "pack": "bag_rice",
+      "size": [0.06, 0.06, 0.3],
+      "material": "plastic",
+      "label": {
+        "bg": "#e6d9d4",
+        "fg": "#8a3a3a",
+        "title": "KOLBASA",
+        "sub": "500 g"
+      },
+      "demo": true
+    },
+    {
+      "id": "chicken-fillet-1kg",
+      "name": {
+        "uz": "Tovuq filesi 1 kg",
+        "ru": "Куриное филе 1 кг"
+      },
+      "category": "meat",
+      "price": 42990,
+      "unit": "kg",
+      "pack": "tub",
+      "size": [0.18, 0.04, 0.14],
+      "material": "plastic",
+      "label": {
+        "bg": "#e8e4de",
+        "fg": "#8a5a2a",
+        "title": "FILE",
+        "sub": "1 kg"
+      },
+      "demo": true
+    },
+    {
+      "id": "rice-1kg",
+      "name": {
+        "uz": "Guruch 1 kg",
+        "ru": "Рис 1 кг"
+      },
+      "category": "grocery",
+      "price": 17990,
+      "unit": "dona",
+      "pack": "bag_rice",
+      "size": [0.1, 0.17, 0.05],
+      "material": "plastic",
+      "label": {
+        "bg": "#e9e4d6",
+        "fg": "#6a5a2a",
+        "title": "GURUCH",
+        "sub": "1 kg"
+      },
+      "demo": true
+    },
+    {
+      "id": "flour-2kg",
+      "name": {
+        "uz": "Un 2 kg",
+        "ru": "Мука 2 кг"
+      },
+      "category": "grocery",
+      "price": 19990,
+      "unit": "dona",
+      "pack": "bag_flour",
+      "size": [0.14, 0.24, 0.07],
+      "material": "paper",
+      "label": {
+        "bg": "#ebe7de",
+        "fg": "#5a5a5a",
+        "title": "UN",
+        "sub": "2 kg"
+      },
+      "demo": true
+    },
+    {
+      "id": "oil-sunflower-1l",
+      "name": {
+        "uz": "Kungaboqar yog'i 1 l",
+        "ru": "Подсолнечное масло 1 л"
+      },
+      "category": "grocery",
+      "price": 21990,
+      "unit": "dona",
+      "pack": "oil_bottle",
+      "size": [0.09, 0.27, 0.07],
+      "material": "pet",
+      "label": {
+        "bg": "#e4dcb0",
+        "fg": "#7a6a1a",
+        "title": "YOG'",
+        "sub": "1 l"
+      },
+      "demo": true
+    },
+    {
+      "id": "pasta-400g",
+      "name": {
+        "uz": "Makaron 400 g",
+        "ru": "Макароны 400 г"
+      },
+      "category": "grocery",
+      "price": 8990,
+      "unit": "dona",
+      "pack": "pillow_chips",
+      "size": [0.12, 0.25, 0.04],
+      "material": "plastic",
+      "label": {
+        "bg": "#e6e0d2",
+        "fg": "#8a6a2a",
+        "title": "MAKARON",
+        "sub": "400 g"
+      },
+      "demo": true
+    },
+    {
+      "id": "water-1-5l",
+      "name": {
+        "uz": "Ichimlik suvi 1,5 l",
+        "ru": "Питьевая вода 1,5 л"
+      },
+      "category": "drinks",
+      "price": 3990,
+      "unit": "dona",
+      "pack": "bottle_pet",
+      "size": [0.09, 0.3, 0.09],
+      "material": "pet",
+      "label": {
+        "bg": "#dfe6ea",
+        "fg": "#2a6a9a",
+        "title": "SUV",
+        "sub": "1,5 l"
+      },
+      "demo": true
+    },
+    {
+      "id": "juice-apple-1l",
+      "name": {
+        "uz": "Olma sharbati 1 l",
+        "ru": "Яблочный сок 1 л"
+      },
+      "category": "drinks",
+      "price": 15990,
+      "unit": "dona",
+      "pack": "brick",
+      "size": [0.095, 0.25, 0.06],
+      "material": "carton",
+      "label": {
+        "bg": "#e8e4d4",
+        "fg": "#7a8a2a",
+        "title": "SHARBAT",
+        "sub": "olma 1 l"
+      },
+      "demo": true
+    },
+    {
+      "id": "cola-can-330",
+      "name": {
+        "uz": "Gazli ichimlik 330 ml",
+        "ru": "Газировка 330 мл"
+      },
+      "category": "drinks",
+      "price": 6990,
+      "unit": "dona",
+      "pack": "can",
+      "size": [0.066, 0.115, 0.066],
+      "material": "metal",
+      "label": {
+        "bg": "#b8b8b4",
+        "fg": "#8a2a2a",
+        "title": "GAZ",
+        "sub": "330 ml"
+      },
+      "demo": true
+    },
+    {
+      "id": "chocolate-bar-90g",
+      "name": {
+        "uz": "Shokolad 90 g",
+        "ru": "Шоколад 90 г"
+      },
+      "category": "sweets",
+      "price": 12990,
+      "unit": "dona",
+      "pack": "box",
+      "size": [0.16, 0.01, 0.08],
+      "material": "paper",
+      "label": {
+        "bg": "#d9d0c4",
+        "fg": "#4a2a1a",
+        "title": "SHOKOLAD",
+        "sub": "90 g"
+      },
+      "demo": true
+    },
+    {
+      "id": "cookies-300g",
+      "name": {
+        "uz": "Pechenye 300 g",
+        "ru": "Печенье 300 г"
+      },
+      "category": "sweets",
+      "price": 9990,
+      "unit": "dona",
+      "pack": "box",
+      "size": [0.2, 0.05, 0.12],
+      "material": "carton",
+      "label": {
+        "bg": "#e2d8c4",
+        "fg": "#8a5a2a",
+        "title": "PECHENYE",
+        "sub": "300 g"
+      },
+      "demo": true
+    },
+    {
+      "id": "tea-black-100",
+      "name": {
+        "uz": "Qora choy 100 dona",
+        "ru": "Чёрный чай 100 пак."
+      },
+      "category": "tea-coffee",
+      "price": 24990,
+      "unit": "dona",
+      "pack": "box",
+      "size": [0.14, 0.07, 0.1],
+      "material": "carton",
+      "label": {
+        "bg": "#d8d4c8",
+        "fg": "#2a2a2a",
+        "title": "CHOY",
+        "sub": "100 dona"
+      },
+      "demo": true
+    },
+    {
+      "id": "coffee-instant-100g",
+      "name": {
+        "uz": "Eruvchan qahva 100 g",
+        "ru": "Растворимый кофе 100 г"
+      },
+      "category": "tea-coffee",
+      "price": 39990,
+      "unit": "dona",
+      "pack": "jar",
+      "size": [0.065, 0.11, 0.065],
+      "material": "glass",
+      "label": {
+        "bg": "#cfc6b8",
+        "fg": "#4a2a1a",
+        "title": "QAHVA",
+        "sub": "100 g"
+      },
+      "demo": true
+    },
+    {
+      "id": "detergent-3l",
+      "name": {
+        "uz": "Kir yuvish suyuqligi 3 l",
+        "ru": "Жидкий порошок 3 л"
+      },
+      "category": "household",
+      "price": 59990,
+      "unit": "dona",
+      "pack": "detergent",
+      "size": [0.17, 0.27, 0.09],
+      "material": "plastic",
+      "label": {
+        "bg": "#d6dde0",
+        "fg": "#3a6a8a",
+        "title": "YUVISH",
+        "sub": "3 l"
+      },
+      "demo": true
+    },
+    {
+      "id": "dish-soap-500ml",
+      "name": {
+        "uz": "Idish yuvish vositasi 500 ml",
+        "ru": "Средство для посуды 500 мл"
+      },
+      "category": "household",
+      "price": 13990,
+      "unit": "dona",
+      "pack": "detergent",
+      "size": [0.06, 0.21, 0.04],
+      "material": "plastic",
+      "label": {
+        "bg": "#d6e0d8",
+        "fg": "#4a8a5a",
+        "title": "IDISH",
+        "sub": "500 ml"
+      },
+      "demo": true
+    }
+  ]
+}

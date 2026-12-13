@@ -10,7 +10,7 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "npm run dev -w apps/web",
+    "dev": "concurrently -k -n web,api -c green,yellow \"npm run dev -w apps/web\" \"npm run dev -w apps/api\"",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
@@ -18,10 +18,13 @@
     "format": "prettier --write .",
     "e2e": "echo \"e2e: placeholder (stage 7+)\"",
     "shots": "echo \"shots: placeholder (stage 6)\"",
-    "content": "echo \"content: requires BLENDER_BIN (Blender 4.x path); pipeline not implemented yet\""
+    "content": "echo \"content: requires BLENDER_BIN (Blender 4.x path); pipeline not implemented yet\"",
+    "dev:web": "npm run dev -w apps/web",
+    "dev:api": "npm run dev -w apps/api"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "concurrently": "9.2.5",
     "eslint": "10.17.0",
     "eslint-config-prettier": "10.2.0",
     "globals": "17.15.0",
