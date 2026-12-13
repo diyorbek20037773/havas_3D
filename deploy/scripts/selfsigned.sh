@@ -13,5 +13,6 @@ openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
   -keyout "$DIR/privkey.pem" -out "$DIR/fullchain.pem" \
   -subj "/CN=$CN" \
   -addext "subjectAltName=DNS:$CN,DNS:localhost,IP:127.0.0.1"
-chmod 644 "$DIR/fullchain.pem" "$DIR/privkey.pem"
+chmod 644 "$DIR/fullchain.pem"
+chmod 600 "$DIR/privkey.pem"
 echo "selfsigned: created for $CN"

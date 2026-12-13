@@ -11,7 +11,9 @@ RUN npm run build -w @havas/web
 
 FROM fholzer/nginx-brotli:v1.28.0 AS runtime
 COPY deploy/nginx/nginx.conf /etc/nginx/nginx.conf
-COPY deploy/nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY deploy/nginx/default.conf /etc/nginx/default.conf.template
+COPY deploy/nginx/entrypoint.sh /entrypoint.sh
 COPY deploy/nginx/security.conf /etc/nginx/snippets/security.conf
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 80 443
+ENTRYPOINT ["/bin/sh", "/entrypoint.sh"]
