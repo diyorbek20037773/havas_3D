@@ -1,0 +1,95 @@
+GET /.env                                     404 146B <html>  <head><title>404 Not Found</title></head>  <body>  <
+GET /.git/config                              404 146B <html>  <head><title>404 Not Found</title></head>  <body>  <
+GET /.git/HEAD                                404 146B <html>  <head><title>404 Not Found</title></head>  <body>  <
+GET /.gitignore                               404 146B <html>  <head><title>404 Not Found</title></head>  <body>  <
+GET /.htaccess                                404 146B <html>  <head><title>404 Not Found</title></head>  <body>  <
+GET /package.json                             200 637B <!doctype html> <html lang="uz">   <head>     <meta charset=
+GET /nginx.conf                               200 637B <!doctype html> <html lang="uz">   <head>     <meta charset=
+GET /etc/passwd                               200 637B <!doctype html> <html lang="uz">   <head>     <meta charset=
+GET /assets/                                  404 146B <html>  <head><title>404 Not Found</title></head>  <body>  <
+GET /assets                                   301 162B <html>  <head><title>301 Moved Permanently</title></head>  <
+GET /data/                                    403 146B <html>  <head><title>403 Forbidden</title></head>  <body>  <
+GET /products/                                200 637B <!doctype html> <html lang="uz">   <head>     <meta charset=
+traversal /../../etc/passwd (as-is)           400 150B <html>  <head><title>400 Bad Request</title></head>  <body> 
+traversal /assets/../../etc/passwd            400 150B <html>  <head><title>400 Bad Request</title></head>  <body> 
+traversal %2e%2e                              400 150B <html>  <head><title>400 Bad Request</title></head>  <body> 
+traversal %2f                                 400 150B <html>  <head><title>400 Bad Request</title></head>  <body> 
+traversal /assets%00                          400 150B <html>  <head><title>400 Bad Request</title></head>  <body> 
+double-encoded                                200 637B <!doctype html> <html lang="uz">   <head>     <meta charset=
+backslash                                     400 150B <html>  <head><title>400 Bad Request</title></head>  <body> 
+api traversal /api/../.env                    404 146B <html>  <head><title>404 Not Found</title></head>  <body>  <
+api /api/%2e%2e/health                        200 637B <!doctype html> <html lang="uz">   <head>     <meta charset=
+api unknown route                             404 80B {"message":"Route GET:/api/nope not found","error":"Not Foun
+api GET /api/order                            404 81B {"message":"Route GET:/api/order not found","error":"Not Fou
+api path with bad chars                       400 120B {"error":"Bad Request","code":"FST_ERR_BAD_URL","message":"'
+TRACE /                                       405 150B <html>  <head><title>405 Not Allowed</title></head>  <body> 
+PUT /                                         405 150B <html>  <head><title>405 Not Allowed</title></head>  <body> 
+DELETE /                                      405 150B <html>  <head><title>405 Not Allowed</title></head>  <body> 
+OPTIONS /                                     405 150B <html>  <head><title>405 Not Allowed</title></head>  <body> 
+PATCH /                                       405 150B <html>  <head><title>405 Not Allowed</title></head>  <body> 
+CONNECT /                                     405 150B <html>  <head><title>405 Not Allowed</title></head>  <body> 
+TRACE /api/order                              405 150B <html>  <head><title>405 Not Allowed</title></head>  <body> 
+OPTIONS /api/order (CORS preflight)           404 85B {"message":"Route OPTIONS:/api/order not found","error":"Not
+--- CORS headers on POST with Origin evil
+HTTP/1.1 404 Not Found
+--- GET /api/health with Origin:
+HTTP/1.1 200 OK
+--- headers /
+HTTP/1.1 200 OK
+Server: nginx
+Date: Sun, 13 Dec 2026 13:54:18 GMT
+Content-Type: text/html
+Content-Length: 637
+Last-Modified: Sun, 13 Dec 2026 13:50:38 GMT
+Connection: keep-alive
+ETag: "6b1ea2ae-27d"
+Strict-Transport-Security: max-age=31536000; includeSubDomains
+X-Content-Type-Options: nosniff
+Referrer-Policy: strict-origin-when-cross-origin
+Permissions-Policy: gyroscope=(self), accelerometer=(self), magnetometer=(self), camera=(), microphone=(), geolocation=()
+X-Frame-Options: DENY
+Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+Cache-Control: no-cache
+Accept-Ranges: bytes
+
+--- headers /assets file
+/assets/index-CS66lJqu.js
+HTTP/1.1 200 OK
+Content-Type: application/javascript
+Vary: Accept-Encoding
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+Cache-Control: public, max-age=31536000, immutable
+--- 404 page / SPA fallback
+HTTP/1.1 200 OK
+Server: nginx
+Date: Sun, 13 Dec 2026 13:54:18 GMT
+--- 404 static in /assets
+HTTP/1.1 404 Not Found
+Server: nginx
+Date: Sun, 13 Dec 2026 13:54:18 GMT
+Content-Type: text/html
+Content-Length: 146
+Connection: keep-alive
+Strict-Transport-Security: max-age=31536000; includeSubDomains
+X-Content-Type-Options: nosniff
+Referrer-Policy: strict-origin-when-cross-origin
+Permissions-Policy: gyroscope=(self), accelerometer=(self), magnetometer=(self), camera=(), microphone=(), geolocation=()
+X-Frame-Options: DENY
+Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+--- HTTP redirect
+HTTP/1.1 301 Moved Permanently
+Server: nginx
+Date: Sun, 13 Dec 2026 13:54:18 GMT
+Content-Type: text/html
+--- host injection redirect
+--- host header weird https
+HTTP/1.1 404 Not Found
+--- server banner
+Server: nginx
+--- Range / big header
+400
+--- large body non-api
+413
+--- large body api (nginx 32k)
+413

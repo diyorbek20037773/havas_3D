@@ -18,7 +18,7 @@ console.log('diff qty   ', await post(body('milk-32-1l', 2, k)));
 console.log('diff cust  ', await post(body('milk-32-1l', 1, k, 'Other')));
 console.log('diff prod  ', await post(body('rice-1kg', 1, k)));
 // growth
-const f = '/orders/idempotency.json';
+const f = '/orders/idempotency.jsonl';
 const t0 = Date.now();
 let lastLat = 0;
 for (let j = 0; j < N; j++) {
@@ -27,4 +27,4 @@ for (let j = 0; j < N; j++) {
   lastLat = Date.now() - s;
 }
 console.log(`sent ${N} distinct keys in ${Date.now() - t0} ms, last request ${lastLat} ms`);
-console.log('idempotency.json bytes', statSync(f).size, 'entries', Object.keys(JSON.parse(readFileSync(f, 'utf8'))).length);
+console.log('idempotency.json bytes', statSync(f).size, 'entries', readFileSync(f, 'utf8').trim().split('\n').length);

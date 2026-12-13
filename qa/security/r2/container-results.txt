@@ -1,0 +1,67 @@
+=== havas-api-1
+User=node Privileged=false ReadonlyRootfs=true CapAdd=<no value> CapDrop=[ALL] SecurityOpt=[no-new-privileges:true] PidMode= NetMode=havas_default Memory=536870912 PidsLimit=128 CPUs=0
+Mounts:
+  volume /var/lib/docker/volumes/havas_orders/_data -> /orders rw=true
+  bind /run/desktop/mnt/host/d/myprojects/havas_3D/apps/web/public/data -> /app/data rw=false
+
+Ports:
+{"3000/tcp":null}
+uid=1000(node) gid=1000(node) groups=1000(node)
+-- procs:
+USER     PID   COMMAND
+node         1 node dist/server.js
+node       266 sh -c id; echo "-- procs:"; ps -o user,pid,args 2>/dev/null | head; echo "-- CapEff:"; grep -E "CapEff|CapBnd|NoNewPrivs|Seccomp:" /proc/1/status; echo "-- docker.sock?"; ls -la /var/run/docker.sock 2>&1 | head -1; echo "-- write test /:"; touch /x 2>&1 | head -1; echo "-- write /tmp:"; touch /tmp/x && echo ok
+node       273 ps -o user,pid,args
+node       274 head
+-- CapEff:
+CapEff:	0000000000000000
+CapBnd:	0000000000000000
+NoNewPrivs:	1
+Seccomp:	2
+-- docker.sock?
+ls: /var/run/docker.sock: No such file or directory
+-- write test /:
+touch: /x: Read-only file system
+-- write /tmp:
+ok
+=== havas-web-1
+User= Privileged=false ReadonlyRootfs=true CapAdd=[CAP_CHOWN CAP_NET_BIND_SERVICE CAP_SETGID CAP_SETUID] CapDrop=[ALL] SecurityOpt=[no-new-privileges:true] PidMode= NetMode=havas_default Memory=268435456 PidsLimit=128 CPUs=0
+Mounts:
+  volume /var/lib/docker/volumes/havas_certs/_data -> /etc/letsencrypt rw=false
+  volume /var/lib/docker/volumes/havas_acme/_data -> /var/www/certbot rw=false
+
+Ports:
+{"443/tcp":[{"HostIp":"0.0.0.0","HostPort":"443"},{"HostIp":"::","HostPort":"443"}],"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"80"},{"HostIp":"::","HostPort":"80"}]}
+uid=0(root) gid=0(root) groups=0(root),0(root),1(bin),2(daemon),3(sys),4(adm),6(disk),10(wheel),11(floppy),20(dialout),26(tape),27(video)
+-- procs:
+USER     PID   COMMAND
+root         1 nginx: master process nginx -g daemon off;
+nginx       10 nginx: worker process
+nginx       11 nginx: worker process
+nginx       12 nginx: worker process
+nginx       13 nginx: worker process
+nginx       14 nginx: worker process
+nginx       15 nginx: worker process
+root       100 sh -c id; echo "-- procs:"; ps -o user,pid,args 2>/dev/null | head; echo "-- CapEff:"; grep -E "CapEff|CapBnd|NoNewPrivs|Seccomp:" /proc/1/status; echo "-- docker.sock?"; ls -la /var/run/docker.sock 2>&1 | head -1; echo "-- write test /:"; touch /x 2>&1 | head -1; echo "-- write /tmp:"; touch /tmp/x && echo ok
+root       107 ps -o user,pid,args
+-- CapEff:
+CapEff:	00000000000004c1
+CapBnd:	00000000000004c1
+NoNewPrivs:	1
+Seccomp:	2
+-- docker.sock?
+ls: /var/run/docker.sock: No such file or directory
+-- write test /:
+touch: /x: Read-only file system
+-- write /tmp:
+ok
+=== docker.sock mounted anywhere?
+0
+=== api reachable from host (should be no)
+000
+not published
+=== certs volume key perms
+ls: C:/Program Files/Git/etc/letsencrypt/live/havas/: No such file or directory
+=== ports published
+havas-web-1 0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp
+havas-api-1 3000/tcp

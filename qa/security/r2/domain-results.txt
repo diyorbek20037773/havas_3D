@@ -1,0 +1,12 @@
+x; include /etc/passwd; #     invalid DOMAIN 
+a/b                           invalid DOMAIN 
+a&b                           invalid DOMAIN 
+a$b                           invalid DOMAIN 
+a|b                           invalid DOMAIN 
+a b                           invalid DOMAIN 
+x}server{listen 9999          invalid DOMAIN 
+*.evil.com                    invalid DOMAIN 
+`id`                          invalid DOMAIN 
+../../x                       invalid DOMAIN 
+good.example.com              2026/12/13 13:54:55 [warn] 12#12: duplicate extension "wasm", content type: "application/wasm", previous content type: "application/wasm" in /tmp/conf.d/default.conf:65 nginx: [warn] duplicate extension "wasm", content type: "application/wasm", previous content type: "application/wasm" in /tmp/conf.d/default.conf:65     return 301 https://$server_name$request_uri;   server_name _;   server_name good.example.com; 
+a_b                           invalid DOMAIN 
