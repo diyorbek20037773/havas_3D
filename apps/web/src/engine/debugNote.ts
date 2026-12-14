@@ -33,3 +33,16 @@ export function loadMark(name: string): void {
   const w = window as unknown as { __havasMarks?: [string, number][] };
   (w.__havasMarks ??= []).push([name, Math.round(performance.now())]);
 }
+
+/**
+ * Real load progress for the entry screen: <html data-store-progress="0..1" data-store-stage="...">
+ * plus a `havas:store-progress` event ({ p, stage }). Monotonic; 1 is set together with storeReady.
+ */
+export function setLoadProgress(p: number, stage: string): void {
+  if (typeof document === 'undefined') return;
+  const d = document.documentElement.dataset;
+  const q = Math.min(1, Math.max(Number(d.storeProgress ?? 0), p));
+  d.storeProgress = q.toFixed(3);
+  d.storeStage = stage;
+  window.dispatchEvent(new CustomEvent('havas:store-progress', { detail: { p: q, stage } }));
+}

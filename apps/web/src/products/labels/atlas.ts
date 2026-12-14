@@ -303,8 +303,9 @@ export async function buildAtlas(
     tiles = plan(items, opts.size, density);
   }
   const canvas = makeCanvas(opts.size);
-  // GPU-raster canvas (a CPU-backed one measured 7 s slower). TODO(3D): pre-bake this atlas at
-  // content-build time (deterministic) so the runtime only uploads a KTX2 (load time, CLAUDE.md §15).
+  // GPU-raster canvas (a CPU-backed one measured 7 s slower). The app normally loads the content-time
+  // bake of this atlas (labels/load.ts, `node content/run.mjs labels`); this path runs for
+  // `?labels=runtime` or when the baked atlas is stale.
   const ctx = canvas.getContext('2d') as Ctx;
   ctx.fillStyle = '#808080';
   ctx.fillRect(0, 0, opts.size, opts.size);

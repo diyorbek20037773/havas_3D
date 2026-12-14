@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { lang, t, type Lang } from '../i18n';
-import { entered, storeReady } from '../state/ui';
+import { entered, storeProgress, storeReady } from '../state/ui';
 
 const LANGS: { code: Lang; label: string }[] = [
   { code: 'uz', label: "O'zbekcha" },
@@ -45,8 +45,11 @@ export function EntryScreen() {
           role="progressbar"
           aria-label={t('loading')}
           data-testid="entry-loading"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(storeProgress.value * 100)}
         >
-          <div class="loadbar-fill" />
+          <div class="loadbar-fill" style={{ '--p': storeProgress.value }} />
           <span class="loadbar-text">{t('loading')}</span>
         </div>
       )}

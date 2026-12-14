@@ -3,7 +3,7 @@
  * Per-instance data (see INSTANCE_STRIDE) picks the label tile, body/cap colours, highlight and shade.
  * Regions (vertex attribute `region`): 0 label print, 1 body colour, 2 cap colour, 3 clear shell, 4 bare metal.
  */
-import { DoubleSide, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Vector4, type Texture } from 'three/webgpu';
+import { DoubleSide, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Vector4, type Texture, type TextureNode } from 'three/webgpu';
 import {
   abs,
   attribute,
@@ -50,6 +50,18 @@ const iBody = attribute('iBody', 'vec4');
 const iMisc = attribute('iMisc', 'vec4');
 const region = attribute('region', 'float');
 
+/** Every node sampling the label atlas, so a sharper atlas can be swapped in after load. */
+const atlasNodes = new Set<TextureNode>();
+function atlasTex(atlas: Texture, uvNode: Parameters<typeof texture>[1]) {
+  const n = texture(atlas, uvNode);
+  atlasNodes.add(n as unknown as TextureNode);
+  return n;
+}
+/** Point all product materials at a new atlas texture (same UV layout, e.g. 2048 -> 4096). */
+export function setAtlasTexture(t: Texture): void {
+  for (const n of atlasNodes) n.value = t;
+}
+
 /** Warm pulsing glow + rim for highlighted products (recipes, search). */
 function highlight() {
   const rim = pow(float(1).sub(abs(dot(normalView, positionViewDirection))), 2);
@@ -84,7 +96,7 @@ export function opaqueMaterial(atlas: Texture, mat: ArchetypeMaterial, refH: num
   const isB = region.lessThan(1.5);
   const isC = region.lessThan(2.5);
   const labelUV = iLabel.xy.add(uv().mul(iLabel.zw));
-  const print = texture(atlas, labelUV);
+  const print = atlasTex(atlas, labelUV);
   const metalCol = vec3(0.62, 0.63, 0.64);
   const base = select(isL, print.rgb, select(isB, iBody.rgb, select(isC, iCap.rgb, metalCol)));
   m.colorNode = base.mul(occlusion(refH));
@@ -146,7 +158,7 @@ export function impostorMaterial(atlas: Texture): MeshStandardNodeMaterial {
   // gradients of the continuous coordinate avoid seams at the fract() wrap
   const gx = dFdx(u).mul(iLabel.zw);
   const gy = dFdy(u).mul(iLabel.zw);
-  const t = texture(atlas, tileUV).grad(gx, gy);
+  const t = atlasTex(atlas, tileUV).grad(gx, gy);
   // thin dark gaps between neighbouring units
   const edge = smoothstep(0.0, 0.03, local.x).mul(smoothstep(1.0, 0.97, local.x));
   m.colorNode = t.rgb.mul(iMisc.x).mul(edge.mul(0.35).add(0.65));
@@ -161,7 +173,7 @@ export function impostorMaterial(atlas: Texture): MeshStandardNodeMaterial {
 /** Shelf-edge price cards: printed card stock in a clear PVC rail (slight sheen). */
 export function tagMaterial(atlas: Texture): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial();
-  const t = texture(atlas, iLabel.xy.add(uv().mul(iLabel.zw)));
+  const t = atlasTex(atlas, iLabel.xy.add(uv().mul(iLabel.zw)));
   m.colorNode = t.rgb;
   m.roughnessNode = float(0.32);
   m.metalnessNode = float(0);

@@ -325,7 +325,10 @@ export async function loadBlockout(): Promise<Blockout> {
   const group = new Group();
   group.name = 'blockout';
   let triangles = 0;
+  let built = 0;
   for (const [key, m] of Object.entries(parts.materials)) {
+    // short tasks only: the entry screen keeps animating while the shell is assembled
+    if (++built % 6 === 0) await new Promise((r) => setTimeout(r, 0));
     const boxes = parts.boxes[key] ?? [];
     const cyls = parts.cyls[key] ?? [];
     if (!boxes.length && !cyls.length) continue;

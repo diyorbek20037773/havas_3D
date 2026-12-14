@@ -6,6 +6,10 @@ export const panel = signal<Panel>(null);
 export const cardProductId = signal<string | null>(null);
 export const entered = signal(false);
 
+/** Store load progress 0..1 and the current stage label (3D side: engine/debugNote.ts setLoadProgress). */
+export const storeProgress = signal(0);
+export const storeStage = signal('');
+
 /** True once the 3D side sets <html data-store-ready="1">, or after a long timeout so a failed load never traps the user. */
 export const storeReady = signal(false);
 if (typeof document !== 'undefined') {
@@ -17,6 +21,11 @@ if (typeof document !== 'undefined') {
   new MutationObserver(check).observe(el, {
     attributes: true,
     attributeFilter: ['data-store-ready'],
+  });
+  window.addEventListener('havas:store-progress', (e) => {
+    const d = (e as CustomEvent<{ p: number; stage: string }>).detail;
+    storeProgress.value = d.p;
+    storeStage.value = d.stage;
   });
   window.setTimeout(() => (storeReady.value = true), 90_000);
 }

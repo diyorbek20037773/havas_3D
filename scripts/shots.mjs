@@ -8,11 +8,11 @@
 // 1600x900, qa/shots/stats.json (draw calls, triangles, backend) and qa/compare.html
 // (Korzinka reference from qa/reference/<id>.(png|jpg) on the left, Havas on the right).
 // Starts the web dev server itself when nothing answers on --base.
-import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
+import { ensureDevServer } from './lib/devserver.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const OUT = join(ROOT, 'qa', 'shots');
@@ -27,35 +27,9 @@ const ALL = [...cams.views.map((v) => v.id), 'shelf1m'];
 const views = opt('views', null)?.split(',') ?? ALL;
 const forceWebGL = args.includes('--webgl');
 
-async function up() {
-  try {
-    const r = await fetch(BASE, { signal: AbortSignal.timeout(2000) });
-    return r.ok;
-  } catch {
-    return false;
-  }
-}
-
-async function ensureServer() {
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'; // local self-signed dev certificate only
-  if (await up()) return null;
-  console.log('[shots] starting web dev server...');
-  const child = spawn(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'dev', '-w', 'apps/web'], {
-    cwd: ROOT,
-    stdio: 'ignore',
-    shell: process.platform === 'win32',
-  });
-  for (let i = 0; i < 120; i++) {
-    if (await up()) return child;
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  child.kill();
-  throw new Error(`dev server did not answer on ${BASE}`);
-}
-
 async function main() {
   mkdirSync(OUT, { recursive: true });
-  const server = await ensureServer();
+  const stopServer = await ensureDevServer(ROOT, BASE, 'shots');
   const channel = (process.env.PW_CHANNEL ?? 'chrome') || undefined;
   const browser = await chromium.launch({
     channel,
@@ -72,6 +46,10 @@ async function main() {
       page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
       await page.goto(`${BASE}/?debug=1&cam=${id}${forceWebGL ? '&forceWebGL=1' : ''}`);
       await page.waitForFunction(() => document.documentElement.dataset.storeReady === '1', null, { timeout: 120_000 });
+      // desktop swaps the full-resolution label atlas in right after ready; shoot with it
+      await page
+        .waitForFunction(() => (window.__havasMarks ?? []).some((m) => m[0] === 'atlas-upgraded'), null, { timeout: 20_000 })
+        .catch(() => console.warn('  (label atlas upgrade not seen; shooting with the first-load atlas)'));
       // dismiss the entry screen (rendered by the UI after boot) and wait for it to leave
       const enter = page.getByTestId('enter');
       if (await enter.waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false)) await enter.click();
@@ -90,7 +68,7 @@ async function main() {
     }
   } finally {
     await browser.close();
-    server?.kill();
+    stopServer();
   }
   writeFileSync(join(OUT, 'stats.json'), JSON.stringify(stats, null, 2) + '\n');
   const ref = (id) => ['png', 'jpg', 'jpeg', 'webp'].map((e) => `reference/${id}.${e}`).find((p) => existsSync(join(ROOT, 'qa', p)));

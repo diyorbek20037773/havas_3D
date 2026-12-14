@@ -14,7 +14,6 @@ import {
   Box3,
   BufferAttribute,
   BufferGeometry,
-  CanvasTexture,
   DynamicDrawUsage,
   Frustum,
   Group,
@@ -24,9 +23,9 @@ import {
   Matrix4,
   Mesh,
   MeshStandardNodeMaterial,
+  Object3D,
   PlaneGeometry,
   Ray,
-  SRGBColorSpace,
   Vector3,
   type Material,
   type PerspectiveCamera,
@@ -35,14 +34,15 @@ import {
   type WebGPURenderer,
 } from 'three/webgpu';
 import { float, vertexColor } from 'three/tsl';
-import { brand } from '../config/brand';
 import { addSceneNote, loadMark } from '../engine/debugNote';
 import { onFrame } from '../engine/frame';
 import { highlightedIds } from '../state/ui';
-import { ROW_GAP, ShelfIndex, UNIT_GAP, type PlanogramFile, type ShelvesFile } from '../world/shelves';
+import { ROW_GAP, UNIT_GAP, type PlanogramFile, type ShelvesFile } from '../world/shelves';
 import { ARCHETYPES, type Archetype, type MeshData, type V3 } from './archetypes';
 import { setPickImpl } from './index';
-import { buildAtlas, buildSize, type AtlasEntry } from './labels/atlas';
+import { bodyColor, OIL, prepare, produceKey, type Prepared } from './atlasInputs';
+import { buildSize, type AtlasEntry } from './labels/atlas';
+import { loadAtlas, type LoadedAtlas } from './labels/load';
 import {
   clearMaterial,
   contactMaterial,
@@ -51,6 +51,7 @@ import {
   INSTANCE_STRIDE,
   opaqueMaterial,
   produceMaterial,
+  setAtlasTexture,
   tagMaterial,
 } from './materials';
 import { moundColor, PRODUCE, tintRGB, vnoise, type ProduceMesh } from './produce';
@@ -70,8 +71,6 @@ const MID0 = 6.0;
 const PRODUCE_FAR = 22;
 const MAX_ROWS_NEAR = 4;
 const S = INSTANCE_STRIDE;
-/** Refined sunflower/cotton oil seen through ~1 cm of PET: pale, low-saturation gold. */
-const OIL = '#b8a060';
 /** Stock closure colours (bottled water, oils, drinks). */
 const CAPS = ['#2f5aa8', '#e8e6e0', '#b8352a', '#2d6a3a', '#d9b432', '#1e2a44', '#e8e6e0'];
 
@@ -93,10 +92,6 @@ function hashStr(s: string): number {
   return h >>> 0;
 }
 const lin = (h: string | undefined, fb: string): V3 => tintRGB(h && /^#[0-9a-f]{6}$/i.test(h) ? h : fb);
-const median = (a: number[]): number => {
-  const s = [...a].sort((x, y) => x - y);
-  return s[Math.floor(s.length / 2)] ?? 0;
-};
 
 async function getJson<T>(url: string): Promise<T> {
   const r = await fetch(url);
@@ -244,60 +239,46 @@ function growUnits(u: Units, need: number): void {
 
 // ------------------------------------------------------------------------------------------------
 
-export async function loadProducts(ctx: ProductWorldContext): Promise<void> {
-  const { scene, camera, shelvesFile } = ctx;
+/** Data + label atlas, fetched/decoded while the store shell is still loading (no GPU work). */
+export interface ProductPrefetch {
+  prep: Prepared;
+  atlas: LoadedAtlas;
+}
+
+export async function prefetchProducts(shelvesFile: ShelvesFile): Promise<ProductPrefetch> {
   const [catalog, planogram, promoFile] = await Promise.all([
     getJson<{ products: CatalogProduct[] }>('/data/catalog.json'),
     getJson<PlanogramFile>('/data/planogram.json'),
     getJson<{ promos: PromoLite[] }>('/data/promos.json').catch(() => ({ promos: [] as PromoLite[] })),
   ]);
-  const products = new Map(catalog.products.map((p) => [p.id, p]));
-  const promos = new Map(promoFile.promos.map((p) => [p.productId, p]));
-  const index = new ShelfIndex(shelvesFile, planogram.items, (id) => products.get(id)?.size);
-  if (index.errors.length) console.warn('planogram errors', index.errors.slice(0, 10));
-  const binsByKey = new Map(shelvesFile.bins.map((b) => [`${b.shelf}/${b.level}/${b.slot}`, b]));
-
-  // ---- archetype reference sizes (median of the products that use them)
-  const used = new Map<string, CatalogProduct[]>();
-  for (const s of index.list) {
-    const p = products.get(s.productId);
-    if (!p) continue;
-    const k = PRODUCE_KEY(p) ?? p.pack;
-    const l = used.get(k);
-    if (!l) used.set(k, [p]);
-    else if (!l.includes(p)) l.push(p);
-  }
-  const refSize = new Map<string, V3>();
-  for (const [k, ps] of used) {
-    if (!ARCHETYPES[k]) continue;
-    const sz = ps.map(buildSize);
-    refSize.set(k, [median(sz.map((s) => s[0])), median(sz.map((s) => s[1])), median(sz.map((s) => s[2]))]);
-  }
-
-  // ---- label atlas
+  const prep = prepare(catalog, planogram, promoFile.promos, shelvesFile);
+  if (prep.index.errors.length) console.warn('planogram errors', prep.index.errors.slice(0, 10));
   const mobile = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 900;
-  const placed = catalog.products.filter((p) => used.has(PRODUCE_KEY(p) ?? p.pack));
-  const bodyCol = (p: CatalogProduct): string =>
-    p.label.body ?? p.label.crust ?? p.label.liquid ?? (p.pack === 'oil_bottle' ? OIL : undefined) ?? p.label.glass ?? p.label.bg;
-  const atlas = await buildAtlas(
-    placed.map((p) => {
-      const promo = promos.get(p.id);
-      return {
-        product: p,
-        arch: ARCHETYPES[p.pack] ?? null,
-        ref: refSize.get(p.pack) ?? null,
-        price: promo ? promo.newPrice : p.price,
-        oldPrice: promo ? promo.oldPrice : null,
-      };
-    }),
-    { size: mobile ? 2048 : 4096, accent: brand.yellow, colors: (p) => ({ cap: p.label.fg, body: bodyCol(p) }) },
-  );
-  loadMark('atlas-drawn');
-  const tex = new CanvasTexture(atlas.canvas as HTMLCanvasElement);
-  tex.colorSpace = SRGBColorSpace;
-  tex.flipY = false;
-  tex.anisotropy = 8;
-  tex.needsUpdate = true;
+  const atlas = await loadAtlas(prep, mobile);
+  loadMark(`atlas-${atlas.source}`);
+  return { prep, atlas };
+}
+
+let afterReadyTask: (() => void) | null = null;
+/** Work deferred until the store is enterable (desktop: swap in the full-resolution label atlas). */
+export function afterReady(): void {
+  const t = afterReadyTask;
+  afterReadyTask = null;
+  t?.();
+}
+
+export async function loadProducts(
+  ctx: ProductWorldContext,
+  pre?: ProductPrefetch,
+  onProgress?: (f: number) => void,
+  /** Not-yet-added store geometry compiled in the same pass (pipelines build in parallel), then added. */
+  extra?: Object3D,
+): Promise<void> {
+  const { scene, camera, shelvesFile } = ctx;
+  const { prep, atlas } = pre ?? (await prefetchProducts(shelvesFile));
+  const { products, index, used, refSize, placed } = prep;
+  const binsByKey = new Map(shelvesFile.bins.map((b) => [`${b.shelf}/${b.level}/${b.slot}`, b]));
+  const tex = atlas.tex;
 
   // ---- kinds (one per archetype / produce shape), two LODs each
   const kinds: Kind[] = [];
@@ -305,7 +286,7 @@ export async function loadProducts(ctx: ProductWorldContext): Promise<void> {
   const unitTotals = new Map<string, number>();
   for (const s of index.list) {
     const p = products.get(s.productId)!;
-    const k = PRODUCE_KEY(p) ?? p.pack;
+    const k = produceKey(p) ?? p.pack;
     unitTotals.set(k, (unitTotals.get(k) ?? 0) + s.item.facings * s.item.depth * (s.item.stack ?? 1));
   }
   const prodMat = produceMaterial();
@@ -385,12 +366,15 @@ export async function loadProducts(ctx: ProductWorldContext): Promise<void> {
   let slotN = 0;
   for (const slot of index.list) {
     // stay responsive while loading (the player can already walk): short tasks only
-    if (++slotN % 150 === 0) await new Promise((r) => setTimeout(r, 0));
+    if (++slotN % 150 === 0) {
+      onProgress?.((0.25 * slotN) / index.list.length);
+      await new Promise((r) => setTimeout(r, 0));
+    }
     const p = products.get(slot.productId);
     if (!p) continue;
     const shelf = index.shelves.get(slot.shelfId)!;
     const level = shelf.levels.find((l) => l.level === slot.level)!;
-    const pk = PRODUCE_KEY(p);
+    const pk = produceKey(p);
     const kind = kindOf.get(pk ?? p.pack);
     if (kind === undefined) continue;
     const entry = atlas.entries.get(p.id);
@@ -508,7 +492,7 @@ export async function loadProducts(ctx: ProductWorldContext): Promise<void> {
       const flat = p.lay === 'flat' && (p.pack === 'pillow_chips' || p.pack === 'sachet');
       // clear packs: tint = liquid (oil defaults to golden), else the plastic/glass; dark liquids are opaque-ish
       const liquid = p.label.liquid ?? (p.pack === 'oil_bottle' ? OIL : undefined);
-      const body = arch.mat.clear ? lin(liquid ?? p.label.pet ?? p.label.glass, '#8fa3ab') : lin(bodyCol(p), '#cccccc');
+      const body = arch.mat.clear ? lin(liquid ?? p.label.pet ?? p.label.glass, '#8fa3ab') : lin(bodyColor(p), '#cccccc');
       const lum = 0.2126 * body[0] + 0.7152 * body[1] + 0.0722 * body[2];
       const clearOp = arch.mat.clear ? Math.min(0.9, arch.mat.clear.opacity + (liquid ? 0.12 + 0.5 * (1 - Math.sqrt(lum)) : 0)) : 1;
       // caps: mostly the brand ink, some products use a stock colour from the closure supplier
@@ -640,11 +624,15 @@ export async function loadProducts(ctx: ProductWorldContext): Promise<void> {
   }
 
   loadMark('units-built');
+  onProgress?.(0.25);
   // ---- compile every pipeline up front, off the frame path (WebGPU creates pipelines synchronously on
   // first draw, which starves requestAnimationFrame for seconds; LOD layers would otherwise stall on
   // their first appearance while walking)
   const saved = new Map<InstancedMesh, [number, boolean]>();
-  group.traverse((o) => {
+  const compileRoot = new Group();
+  compileRoot.add(group);
+  if (extra) compileRoot.add(extra);
+  compileRoot.traverse((o) => {
     if ((o as InstancedMesh).isInstancedMesh) {
       const im = o as InstancedMesh;
       saved.set(im, [im.count, im.visible]);
@@ -653,7 +641,7 @@ export async function loadProducts(ctx: ProductWorldContext): Promise<void> {
     }
   });
   try {
-    await ctx.renderer.compileAsync(group, camera, scene);
+    await ctx.renderer.compileAsync(compileRoot, camera, scene, (e) => onProgress?.(0.25 + (0.75 * e.loaded) / Math.max(1, e.total)));
   } catch (e) {
     console.warn('product precompile failed', e);
   }
@@ -662,7 +650,22 @@ export async function loadProducts(ctx: ProductWorldContext): Promise<void> {
     im.visible = v;
   }
   loadMark('products-compiled');
+  onProgress?.(1);
+  if (extra) scene.add(extra);
   scene.add(group);
+  if (atlas.upgrade) {
+    const up = atlas.upgrade;
+    afterReadyTask = () => {
+      void up().then((big) => {
+        if (!big) return;
+        setAtlasTexture(big);
+        // the old texture is released once the bindings have moved to the new one
+        window.setTimeout(() => tex.dispose(), 2000);
+        loadMark('atlas-upgraded');
+        addSceneNote('atlas 4096');
+      });
+    };
+  }
 
   // ---- highlight (recipes/search)
   const applyHighlight = (ids: Set<string>): void => {
@@ -804,13 +807,6 @@ export async function loadProducts(ctx: ProductWorldContext): Promise<void> {
     },
     canvas: atlas.canvas,
   };
-}
-
-/** Produce products resolve to `p:<shape>`; packaged goods use their archetype id. */
-function PRODUCE_KEY(p: CatalogProduct): string | null {
-  if (p.pack !== 'fruit' && p.pack !== 'bunch') return null;
-  const s = p.shape ?? 'apple';
-  return PRODUCE[s] ? `p:${s}` : 'p:apple';
 }
 
 export type { AtlasEntry };

@@ -8,6 +8,7 @@
 //   sync       copies store_layout.json to apps/web/public/data/ and runs content/tools/export_web.py
 //              (shelves.json, blockout parts + textures, subset fonts) -- one source of truth for web + Blender
 //   planogram  regenerates the DEMO apps/web/public/data/planogram.json (content/tools/gen_planogram.mjs)
+//   labels     bakes the product label atlas to apps/web/public/assets/labels (content/tools/bake_labels.mjs)
 //   cameras    writes qa/cameras.json from the layout (no Blender needed)
 //   textures   downloads missing CC0 textures / OFL font (content/textures/fetch_textures.mjs)
 //   build      Blender: build_store.py   -> content/build/store_base.blend
@@ -26,7 +27,7 @@ const BUILD = join(CONTENT, 'build');
 const LAYOUT = join(CONTENT, 'layout', 'store_layout.json');
 const CAMERAS = join(ROOT, 'qa', 'cameras.json');
 const WEB_DATA = join(ROOT, 'apps', 'web', 'public', 'data');
-const ALL = ['validate', 'sync', 'planogram', 'cameras', 'textures', 'build', 'materials', 'render'];
+const ALL = ['validate', 'sync', 'planogram', 'labels', 'cameras', 'textures', 'build', 'materials', 'render'];
 const NEEDS_BLENDER = new Set(['build', 'materials', 'render']);
 
 const argv = process.argv.slice(2);
@@ -275,6 +276,11 @@ for (const step of run) {
   else if (step === 'planogram') {
     const r = spawnSync(process.execPath, [join(CONTENT, 'tools', 'gen_planogram.mjs')], { stdio: 'inherit' });
     if (r.status !== 0) fail('gen_planogram.mjs failed');
+  }
+  else if (step === 'labels') {
+    // bakes apps/web/public/assets/labels/* (headless Chrome + the runtime label generator)
+    const r = spawnSync(process.execPath, [join(CONTENT, 'tools', 'bake_labels.mjs')], { stdio: 'inherit' });
+    if (r.status !== 0) fail('bake_labels.mjs failed');
   }
   else if (step === 'cameras') writeCameras(layout ?? validateLayout());
   else if (step === 'textures') {

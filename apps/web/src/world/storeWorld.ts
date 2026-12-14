@@ -17,9 +17,10 @@ import {
   type PerspectiveCamera,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { addSceneNote, loadMark } from '../engine/debugNote';
+import { addSceneNote, loadMark, setLoadProgress } from '../engine/debugNote';
 import { camParam, EXTRA_VIEWS, shelfView, yawPitch, type CameraView } from '../engine/views';
 import { bootNav, playerState } from '../nav/world';
+import { preloadAtlas } from '../products/labels/preload';
 import { buildAoDecals } from './aoDecals';
 import { loadBlockout } from './blockout';
 import type { Shelf, ShelvesFile, V3 } from './shelves';
@@ -132,37 +133,44 @@ async function applyView(view: CameraView, camera: PerspectiveCamera): Promise<v
 
 export async function loadStoreWorld(ctx: StoreWorldContext): Promise<void> {
   const { renderer, scene, camera } = ctx;
+  setLoadProgress(0.03, 'data');
+  preloadAtlas();
+  // everything that is only network/decode starts at once: store data, blockout, the product module,
+  // and (as soon as shelves.json is in) the catalog + baked label atlas
+  const shelvesP = getJson<ShelvesFile>('/data/shelves.json');
+  const productsModP = import('../products/productWorld');
+  const prefetchP = Promise.all([productsModP, shelvesP]).then(([m, sf]) => m.prefetchProducts(sf));
+  prefetchP.catch(() => undefined); // surfaced where it is awaited
   const [layout, shelvesFile, blockout] = await Promise.all([
     getJson<LayoutLite>('/data/store_layout.json'),
-    getJson<ShelvesFile>('/data/shelves.json'),
+    shelvesP,
     loadBlockout(),
   ]);
   loadMark('blockout-loaded');
-  scene.add(blockout.group);
-  scene.add(buildAoDecals(shelvesFile, layout.hall));
+  setLoadProgress(0.3, 'store');
+  // the shell stays out of the scene until its pipelines are compiled (together with the products'),
+  // so the frames rendered behind the entry screen never build shaders synchronously
+  const shell = new Group();
+  shell.name = 'store';
+  shell.add(blockout.group, buildAoDecals(shelvesFile, layout.hall));
   lights(scene, layout);
   storeEnvironment(renderer, scene, layout);
   loadMark('env');
   addSceneNote('blockout (temporary, no lightmaps)');
 
-  // compile the store's pipelines asynchronously before the first frames need them
-  try {
-    await renderer.compileAsync(scene, camera);
-  } catch (e) {
-    console.warn('store precompile failed', e);
-  }
-
-  loadMark('store-compiled');
   const cam = camParam(location.search);
   const view = cam ? resolveView(cam, layout, shelvesFile.shelves) : null;
   if (cam && !view) console.warn(`unknown ?cam=${cam}`);
   if (view) await applyView(view, camera);
 
-  const products = await import('../products/productWorld');
-  await products.loadProducts({ scene, camera, renderer, shelvesFile });
+  const [products, pre] = await Promise.all([productsModP, prefetchP]);
+  setLoadProgress(0.4, 'products');
+  await products.loadProducts({ scene, camera, renderer, shelvesFile }, pre, (f) => setLoadProgress(0.4 + 0.58 * f, 'products'), shell);
   loadMark('products-done');
   addSceneNote('products');
   if (new URLSearchParams(location.search).has('debug'))
     (window as unknown as { __havas?: unknown }).__havas = { scene, renderer, camera };
+  setLoadProgress(1, 'ready');
   document.documentElement.dataset.storeReady = '1';
+  products.afterReady();
 }
