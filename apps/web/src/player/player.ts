@@ -223,6 +223,9 @@ export function createPlayer(opts: PlayerOptions): Player {
         const w = navWorld.peek();
         return !w || w.grid.blocked[cz * w.grid.cols + cx] === 1;
       },
+      placeAt: (x: number, z: number, yaw: number, pitch: number): void => {
+        Object.assign(playerState, { x, z, yaw, pitch, vx: 0, vz: 0 });
+      },
       setYaw: (y: number): void => {
         playerState.yaw = y;
       },

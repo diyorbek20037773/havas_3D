@@ -1,5 +1,5 @@
 {
-  "_todo": "TODO(havas): recipes are demo content; confirm dishes, quantities and the missing catalog items (carrot, onion, garlic, cumin, lamb/beef) with Havas.",
+  "_todo": "TODO(havas): recipes are demo content; confirm dishes and quantities with Havas.",
   "version": 1,
   "recipes": [
     {
@@ -7,19 +7,13 @@
       "name": { "uz": "Osh", "ru": "Плов" },
       "servings": 4,
       "items": [
-        { "productId": "rice-1kg", "qty": 1 },
+        { "productId": "rice-devzira-1kg", "qty": 1 },
         { "productId": "oil-sunflower-1l", "qty": 1 },
-        { "productId": "chicken-fillet-1kg", "qty": 1 }
-      ],
-      "missing": [
-        { "uz": "Sabzi", "ru": "Морковь" },
-        { "uz": "Piyoz", "ru": "Лук" },
-        { "uz": "Sarimsoq", "ru": "Чеснок" },
-        { "uz": "Zira", "ru": "Зира" },
-        {
-          "uz": "Mol/qo'y go'shti (TODO: hozircha tovuq filesi)",
-          "ru": "Говядина/баранина (TODO: пока куриное филе)"
-        }
+        { "productId": "lamb-1kg", "qty": 1 },
+        { "productId": "veg-carrot-1kg", "qty": 1 },
+        { "productId": "veg-onion-1kg", "qty": 1 },
+        { "productId": "veg-garlic-1kg", "qty": 1 },
+        { "productId": "cumin-50g", "qty": 1 }
       ]
     },
     {
@@ -27,19 +21,13 @@
       "name": { "uz": "Sho'rva", "ru": "Шурпа" },
       "servings": 4,
       "items": [
-        { "productId": "chicken-fillet-1kg", "qty": 1 },
+        { "productId": "lamb-1kg", "qty": 1 },
         { "productId": "veg-potato-1kg", "qty": 1 },
         { "productId": "veg-tomato-1kg", "qty": 1 },
+        { "productId": "veg-carrot-1kg", "qty": 1 },
+        { "productId": "veg-onion-1kg", "qty": 1 },
+        { "productId": "greens-dill-bunch", "qty": 1 },
         { "productId": "oil-sunflower-1l", "qty": 1 }
-      ],
-      "missing": [
-        { "uz": "Sabzi", "ru": "Морковь" },
-        { "uz": "Piyoz", "ru": "Лук" },
-        { "uz": "Ko'katlar", "ru": "Зелень" },
-        {
-          "uz": "Qo'y go'shti (TODO: hozircha tovuq filesi)",
-          "ru": "Баранина (TODO: пока куриное филе)"
-        }
       ]
     },
     {
@@ -62,11 +50,9 @@
         { "productId": "tea-black-100", "qty": 1 },
         { "productId": "bread-round", "qty": 2 },
         { "productId": "cookies-300g", "qty": 1 },
-        { "productId": "chocolate-bar-90g", "qty": 2 }
-      ],
-      "missing": [
-        { "uz": "Shakar", "ru": "Сахар" },
-        { "uz": "Quruq mevalar", "ru": "Сухофрукты" }
+        { "productId": "chocolate-bar-90g", "qty": 2 },
+        { "productId": "sugar-1kg", "qty": 1 },
+        { "productId": "dried-fruit-500g", "qty": 1 }
       ]
     }
   ]

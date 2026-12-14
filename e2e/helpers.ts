@@ -11,6 +11,14 @@ export async function enterStore(page: Page, lang: 'uz' | 'ru' = 'uz'): Promise<
     }
   }, lang);
   await page.goto('/');
+  await waitStoreReady(page);
   await page.getByTestId('enter').click();
   await expect(page.getByTestId('entry-screen')).toHaveCount(0);
+}
+
+/** The 3D store (shelves and products included) is built; the entry screen shows a loading bar until then. */
+export async function waitStoreReady(page: Page): Promise<void> {
+  await page.waitForFunction(() => document.documentElement.dataset.storeReady === '1', null, {
+    timeout: 90_000,
+  });
 }

@@ -10,7 +10,7 @@ const launchOptions = {
 
 export default defineConfig({
   testDir: './e2e',
-  timeout: 60_000,
+  timeout: 180_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
   workers: 1,
@@ -25,7 +25,7 @@ export default defineConfig({
     url: 'https://localhost:5173',
     ignoreHTTPSErrors: true,
     reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    timeout: 180_000,
     env: {
       // Never talk to the real Telegram, and keep fallback files out of apps/api/data.
       TELEGRAM_BOT_TOKEN: '',

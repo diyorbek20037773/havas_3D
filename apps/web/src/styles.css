@@ -475,3 +475,47 @@ input[type='range'] {
 .modal:has(.map-full) {
   width: min(900px, 100%);
 }
+.loadbar {
+  position: relative;
+  width: min(280px, 70vw);
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+.loadbar-fill {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.25);
+}
+.loadbar-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: 3px;
+  background: var(--brand-yellow, #fbdf00);
+  animation: loadbar 1.4s ease-in-out infinite;
+}
+.loadbar-text {
+  font-size: 14px;
+}
+@keyframes loadbar {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loadbar-fill::after {
+    animation: none;
+    width: 100%;
+    opacity: 0.6;
+  }
+}

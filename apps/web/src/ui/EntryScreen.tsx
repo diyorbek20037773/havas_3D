@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { lang, t, type Lang } from '../i18n';
-import { entered } from '../state/ui';
+import { entered, storeReady } from '../state/ui';
 
 const LANGS: { code: Lang; label: string }[] = [
   { code: 'uz', label: "O'zbekcha" },
@@ -35,9 +35,21 @@ export function EntryScreen() {
           </button>
         ))}
       </div>
-      <button class="btn primary big" type="button" data-testid="enter" onClick={enter} autofocus>
-        {t('entry.enter')}
-      </button>
+      {storeReady.value ? (
+        <button class="btn primary big" type="button" data-testid="enter" onClick={enter} autofocus>
+          {t('entry.enter')}
+        </button>
+      ) : (
+        <div
+          class="loadbar"
+          role="progressbar"
+          aria-label={t('loading')}
+          data-testid="entry-loading"
+        >
+          <div class="loadbar-fill" />
+          <span class="loadbar-text">{t('loading')}</span>
+        </div>
+      )}
     </div>
   );
 }

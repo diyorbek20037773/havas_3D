@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { waitStoreReady } from './helpers';
 
 async function enter(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -9,6 +10,7 @@ async function enter(page: Page): Promise<void> {
     }
   });
   await page.goto('/?debug=1');
+  await waitStoreReady(page);
   await page.getByTestId('enter').click();
   await expect(page.getByTestId('entry-screen')).toHaveCount(0);
   await page.waitForFunction(() => {
@@ -133,4 +135,56 @@ test('settings persist', async ({ page }) => {
   await page.reload();
   const stored = await page.evaluate(() => localStorage.getItem('havas.settings'));
   expect(JSON.parse(stored ?? '{}')).toMatchObject({ headBob: false });
+});
+
+test('pick a product on a shelf (E on desktop, tap on mobile) opens its card', async ({
+  page,
+}, info) => {
+  await enter(page);
+  const target = await page.evaluate(async () => {
+    const [shelves, plan, catalog] = await Promise.all([
+      fetch('/data/shelves.json').then((r) => r.json()),
+      fetch('/data/planogram.json').then((r) => r.json()),
+      fetch('/data/catalog.json').then((r) => r.json()),
+    ]);
+    const shelf = shelves.shelves.find((s: { id: string }) => s.id === 'D4');
+    const level = shelf.levels.find((l: { level: number }) => l.level === 3);
+    const names = plan.items
+      .filter((i: { shelf: string; level: number }) => i.shelf === 'D4' && i.level === 3)
+      .map(
+        (i: { productId: string }) =>
+          catalog.products.find((p: { id: string }) => p.id === i.productId).name.uz,
+      );
+    const [ox, , oz] = shelf.origin as number[];
+    const [nx, , nz] = shelf.normal as number[];
+    const dist = 0.9;
+    const eyeY = 1.65;
+    return {
+      x: ox! + nx! * dist,
+      z: oz! + nz! * dist,
+      yaw: Math.atan2(nx!, nz!),
+      pitch: Math.atan2(level.y + 0.12 - eyeY, dist),
+      names,
+    };
+  });
+  expect(target.names.length).toBeGreaterThan(0);
+  await page.evaluate((t) => {
+    (window as unknown as { __havasDebug: { placeAt(...a: number[]): void } }).__havasDebug.placeAt(
+      t.x,
+      t.z,
+      t.yaw,
+      t.pitch,
+    );
+  }, target);
+  await page.waitForTimeout(300);
+  if (info.project.name === 'mobile') {
+    const vp = page.viewportSize()!;
+    await page.mouse.click(vp.width / 2, vp.height / 2);
+  } else {
+    await page.keyboard.press('KeyE');
+  }
+  const card = page.getByTestId('product-card');
+  await expect(card).toBeVisible();
+  const title = (await card.getByRole('heading').first().textContent()) ?? '';
+  expect(target.names).toContain(title.trim());
 });

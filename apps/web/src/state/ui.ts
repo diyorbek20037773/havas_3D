@@ -6,6 +6,21 @@ export const panel = signal<Panel>(null);
 export const cardProductId = signal<string | null>(null);
 export const entered = signal(false);
 
+/** True once the 3D side sets <html data-store-ready="1">, or after a long timeout so a failed load never traps the user. */
+export const storeReady = signal(false);
+if (typeof document !== 'undefined') {
+  const el = document.documentElement;
+  const check = (): void => {
+    if (el.dataset.storeReady === '1') storeReady.value = true;
+  };
+  check();
+  new MutationObserver(check).observe(el, {
+    attributes: true,
+    attributeFilter: ['data-store-ready'],
+  });
+  window.setTimeout(() => (storeReady.value = true), 90_000);
+}
+
 export function openPanel(p: Exclude<Panel, 'card' | null>): void {
   panel.value = p;
 }
@@ -33,6 +48,6 @@ export function closePanel(): void {
 /** Stub for the 3D agent: softly highlight these products on the shelves. */
 export const highlightedIds = signal<string[]>([]);
 export function highlightProducts(ids: string[]): void {
-  // TODO(3D): drive the shelf outline effect and the minimap markers from highlightedIds.
+  // productWorld.ts and Minimap.tsx react to highlightedIds.
   highlightedIds.value = ids;
 }

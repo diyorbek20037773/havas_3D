@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { enterStore } from './helpers';
+import { enterStore, waitStoreReady } from './helpers';
 
 test('search "sut" finds the milk product and opens its card', async ({ page }) => {
   await enterStore(page);
@@ -30,10 +30,11 @@ test('Osh recipe: "Hammasini savatga" fills the cart and survives reload', async
   await osh.getByRole('button', { name: 'Hammasini savatga' }).click();
   await expect(osh.getByText("Savatga qo'shildi")).toBeVisible();
   await page.getByRole('button', { name: 'Yopish' }).click();
-  await expect(page.getByTestId('cart-count')).toHaveText('3');
+  await expect(page.getByTestId('cart-count')).toHaveText('7');
   await page.reload();
+  await waitStoreReady(page);
   await page.getByTestId('enter').click();
-  await expect(page.getByTestId('cart-count')).toHaveText('3');
+  await expect(page.getByTestId('cart-count')).toHaveText('7');
 });
 
 async function fillCartWithMilk(page: import('@playwright/test').Page): Promise<void> {

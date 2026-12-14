@@ -3,6 +3,7 @@ import { brand, neutral } from './config/brand';
 import { createRenderer } from './engine/renderer';
 import { createEmptyScene, startLoop } from './engine/scene';
 import { bootNav } from './nav/world';
+import { pickProduct } from './products';
 import { createPlayer } from './player/player';
 import './styles.css';
 import { App } from './ui/App';
@@ -27,8 +28,7 @@ async function bootstrap3D(app: HTMLElement): Promise<void> {
   const { renderer, backend } = await createRenderer(canvas);
   const { scene, camera } = createEmptyScene();
   startLoop(renderer, scene, camera, backend);
-  // TODO(3D): pass pickProduct from src/products once it exists (player.setPickProduct).
-  createPlayer({ camera, scene, domElement: canvas });
+  createPlayer({ camera, scene, domElement: canvas, pickProduct });
 }
 
 function bootstrap(): void {
