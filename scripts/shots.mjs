@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 // `npm run shots`: screenshots of the Havas scene from the QA cameras (CLAUDE.md §2 visual gate).
 //
-//   node scripts/shots.mjs [--views entrance,shelf1m] [--webgl] [--base https://localhost:5173]
+//   node scripts/shots.mjs [--views entrance,shelf1m] [--quality high] [--low aisle,shelf1m] [--webgl]
+//                          [--base https://localhost:5173]
 //
-// Loads `/?debug=1&cam=<id>` for the 5 views of qa/cameras.json plus `shelf1m` (1 m from a full
-// gondola bay), waits until the store and products are loaded, and writes qa/shots/<id>.png at
-// 1600x900, qa/shots/stats.json (draw calls, triangles, backend) and qa/compare.html
-// (Korzinka reference from qa/reference/<id>.(png|jpg) on the left, Havas on the right).
+// Loads `/?debug=1&quality=<tier>&cam=<id>` for the 5 views of qa/cameras.json plus `shelf1m` (1 m from
+// a full gondola bay) on the high tier, and `aisle` + `shelf1m` again on the low tier (so the low tier
+// is checked for "cartoon" too), waits until the store and products are loaded, and writes
+// qa/shots/<id>.png (high) / <id>-<tier>.png at 1600x900, qa/shots/stats.json and qa/compare.html
+// (Korzinka reference from qa/reference/<id>.* or korzinka_*<id>*.* on the left, Havas on the right).
 // Starts the web dev server itself when nothing answers on --base.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
@@ -25,7 +27,11 @@ const BASE = opt('base', 'https://localhost:5173');
 const cams = JSON.parse(readFileSync(join(ROOT, 'qa', 'cameras.json'), 'utf8'));
 const ALL = [...cams.views.map((v) => v.id), 'shelf1m'];
 const views = opt('views', null)?.split(',') ?? ALL;
+const QUALITY = opt('quality', 'high');
+const LOW = opt('low', opt('views', null) ? '' : 'aisle,shelf1m').split(',').filter(Boolean);
 const forceWebGL = args.includes('--webgl');
+const jobs = [...views.map((id) => ({ id, q: QUALITY })), ...LOW.map((id) => ({ id, q: 'low' }))];
+const shotName = (id, q) => (q === 'high' ? `${id}.png` : `${id}-${q}.png`);
 
 async function main() {
   mkdirSync(OUT, { recursive: true });
@@ -39,17 +45,18 @@ async function main() {
   try {
     const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1, ignoreHTTPSErrors: true });
     await ctx.addInitScript(() => localStorage.setItem('havas.lang', 'uz'));
-    for (const id of views) {
+    for (const { id, q } of jobs) {
       const page = await ctx.newPage();
       const errors = [];
       page.on('pageerror', (e) => errors.push(String(e)));
       page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-      await page.goto(`${BASE}/?debug=1&cam=${id}${forceWebGL ? '&forceWebGL=1' : ''}`);
+      await page.goto(`${BASE}/?debug=1&quality=${q}&cam=${id}${forceWebGL ? '&forceWebGL=1' : ''}`);
       await page.waitForFunction(() => document.documentElement.dataset.storeReady === '1', null, { timeout: 120_000 });
-      // desktop swaps the full-resolution label atlas in right after ready; shoot with it
-      await page
-        .waitForFunction(() => (window.__havasMarks ?? []).some((m) => m[0] === 'atlas-upgraded'), null, { timeout: 20_000 })
-        .catch(() => console.warn('  (label atlas upgrade not seen; shooting with the first-load atlas)'));
+      // desktop (not the low tier) swaps the full-resolution label atlas in right after ready; shoot with it
+      if (q !== 'low')
+        await page
+          .waitForFunction(() => (window.__havasMarks ?? []).some((m) => m[0] === 'atlas-upgraded'), null, { timeout: 20_000 })
+          .catch(() => console.warn('  (label atlas upgrade not seen; shooting with the first-load atlas)'));
       // dismiss the entry screen (rendered by the UI after boot) and wait for it to leave
       const enter = page.getByTestId('enter');
       if (await enter.waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false)) await enter.click();
@@ -59,11 +66,11 @@ async function main() {
       // the HUD buttons are not part of the comparison picture; the debug overlay stays
       await page.addStyleTag({ content: '.hud, .minimap, [data-testid="joystick"] { visibility: hidden !important; }' });
       await page.waitForTimeout(700);
-      const file = join(OUT, `${id}.png`);
+      const file = join(OUT, shotName(id, q));
       await page.screenshot({ path: file });
       const panel = await page.evaluate(() => document.body.innerText.split('\n').filter((l) => /:|budget|scene/.test(l)).slice(0, 12));
-      stats[id] = { panel, errors };
-      console.log(`[shots] ${id}: ${panel.filter((l) => /draw|Draw|tri|Tri|Backend|budget/.test(l)).join(' | ')}${errors.length ? `  ERRORS: ${errors.length}` : ''}`);
+      stats[shotName(id, q)] = { panel, errors };
+      console.log(`[shots] ${id} (${q}): ${panel.filter((l) => /draw|Draw|tri|Tri|Backend|budget/.test(l)).join(' | ')}${errors.length ? `  ERRORS: ${errors.length}` : ''}`);
       await page.close();
     }
   } finally {
@@ -71,12 +78,17 @@ async function main() {
     stopServer();
   }
   writeFileSync(join(OUT, 'stats.json'), JSON.stringify(stats, null, 2) + '\n');
-  const ref = (id) => ['png', 'jpg', 'jpeg', 'webp'].map((e) => `reference/${id}.${e}`).find((p) => existsSync(join(ROOT, 'qa', p)));
+  const refFiles = existsSync(join(ROOT, 'qa', 'reference')) ? readdirSync(join(ROOT, 'qa', 'reference')) : [];
+  const ref = (id) =>
+    ['png', 'jpg', 'jpeg', 'webp'].map((e) => `reference/${id}.${e}`).find((p) => existsSync(join(ROOT, 'qa', p))) ??
+    refFiles.filter((f) => /\.(png|jpe?g|webp)$/i.test(f) && f.startsWith('korzinka_') && f.includes(id) && !f.includes('overlay')).map((f) => `reference/${f}`)[0];
   const rows = ALL.map((id) => {
     const r = ref(id);
     const left = r ? `<img src="${r}" alt="Korzinka ${id}">` : `<div class="missing">qa/reference/${id}.png yo'q</div>`;
     return `<section><h2>${id}</h2><div class="pair">${left}<img src="shots/${id}.png" alt="Havas ${id}"></div></section>`;
-  }).join('\n');
+  }).join('\n') + ALL.filter((id) => existsSync(join(OUT, shotName(id, 'low')))).map((id) =>
+    `<section><h2>${id} — low tier (left: high)</h2><div class="pair"><img src="shots/${id}.png" alt="Havas ${id} high"><img src="shots/${shotName(id, 'low')}" alt="Havas ${id} low"></div></section>`,
+  ).join('\n');
   writeFileSync(
     join(ROOT, 'qa', 'compare.html'),
     `<!doctype html><meta charset="utf-8"><title>Korzinka vs Havas</title>
@@ -87,7 +99,7 @@ async function main() {
 ${rows}
 `,
   );
-  console.log(`[shots] wrote ${views.length} shots to qa/shots/ and qa/compare.html`);
+  console.log(`[shots] wrote ${jobs.length} shots to qa/shots/ and qa/compare.html`);
 }
 
 main().catch((e) => {

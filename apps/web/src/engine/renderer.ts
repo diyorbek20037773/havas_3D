@@ -18,10 +18,10 @@ export async function createRenderer(
 ): Promise<RendererHandle> {
   const renderer = new WebGPURenderer({
     canvas,
-    antialias: true,
+    // anti-aliasing is done in post (FXAA / SMAA / TRAA per quality tier, engine/post.ts)
+    antialias: false,
     forceWebGL: parseForceWebGL(search),
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   await renderer.init();
   return { renderer, backend: getBackendName(renderer) };

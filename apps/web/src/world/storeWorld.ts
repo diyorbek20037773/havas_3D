@@ -17,11 +17,15 @@ import {
   type PerspectiveCamera,
   type WebGPURenderer,
 } from 'three/webgpu';
+import { effect } from '@preact/signals';
 import { addSceneNote, loadMark, setLoadProgress } from '../engine/debugNote';
+import { tierApplied } from '../engine/display';
+import { autoSelectTier, qualitySource } from '../engine/quality';
 import { camParam, EXTRA_VIEWS, shelfView, yawPitch, type CameraView } from '../engine/views';
 import { bootNav, playerState } from '../nav/world';
 import { preloadAtlas } from '../products/labels/preload';
 import { buildAoDecals } from './aoDecals';
+import { captureStoreEnvironment } from './envCapture';
 import { loadBlockout } from './blockout';
 import type { Shelf, ShelvesFile, V3 } from './shelves';
 import { fetchJson } from '../data/fetchJson';
@@ -37,6 +41,9 @@ interface LayoutLite {
   cameras: { eyeHeight: number; views: { id: string; pos: V3; target: V3 }[] };
   ceiling: { lightLines: { y: number; lines: { from: [number, number]; to: [number, number] }[] } };
 }
+
+/** Diffuse + specular weight of the captured store environment (the hemisphere light adds the rest). */
+const ENV_INTENSITY = 0.45;
 
 function getJson<T>(url: string): Promise<T> {
   return fetchJson<T>(url);
@@ -95,6 +102,8 @@ function lights(scene: Scene, layout: LayoutLite): Group {
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.015;
   sun.shadow.radius = 3;
+  // the shadow casters (store shell) are static: render the 4096² map once, not every frame
+  sun.shadow.autoUpdate = false;
   g.add(sun, sun.target);
   // aisle fills: ceiling LED lines on both sides of every aisle light the shelf fronts from ~50° above
   // (gondola fronts face ±X, wall fixtures ±Z). Shadowless; the lightmap bake replaces all of this.
@@ -178,9 +187,27 @@ export async function loadStoreWorld(ctx: StoreWorldContext): Promise<void> {
   );
   loadMark('products-done');
   addSceneNote('products');
+  for (const l of scene.getObjectsByProperty('isDirectionalLight', true) as DirectionalLight[]) if (l.castShadow) l.shadow.needsUpdate = true;
+  // environment from the store itself (replaces the grey-box stand-in)
+  try {
+    scene.environment = await captureStoreEnvironment(renderer, scene, new Vector3(0, 1.7, 0));
+    scene.environmentIntensity = ENV_INTENSITY;
+    addSceneNote('env: store capture');
+  } catch (e) {
+    console.warn('store environment capture failed', e);
+  }
+  loadMark('env-captured');
   if (new URLSearchParams(location.search).has('debug'))
     (window as unknown as { __havas?: unknown }).__havas = { scene, renderer, camera };
   setLoadProgress(1, 'ready');
   document.documentElement.dataset.storeReady = '1';
-  products.afterReady();
+  // settle the quality tier on the real frame rate, then the extras (full-resolution label atlas)
+  void autoSelectTier(tierApplied);
+  const stop = effect(() => {
+    if (qualitySource.value === 'guess') return;
+    queueMicrotask(() => {
+      stop();
+      products.afterReady();
+    });
+  });
 }

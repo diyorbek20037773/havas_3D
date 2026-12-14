@@ -8,7 +8,9 @@ import {
   type WebGPURenderer,
 } from 'three/webgpu';
 import { addSceneNote, mountDebugNote } from './debugNote';
+import { initDisplay, renderFrame } from './display';
 import { runFrameHooks } from './frame';
+import { measuredFps, qualitySource, qualityTier, TIERS } from './quality';
 import { debugStats } from './stats';
 import type { BackendName } from './renderer';
 
@@ -34,18 +36,21 @@ export function startLoop(
   // CLAUDE.md §2 rule 10: AgX + sRGB output even before the post stack (stage 4).
   renderer.toneMapping = AgXToneMapping;
   // whites of the temporary rig sit around 0.8 instead of clipping (stage 4 recalibrates to the bake)
-  renderer.toneMappingExposure = 0.82;
+  renderer.toneMappingExposure = 1.4;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
 
   const onResize = (): void => {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(TIERS[qualityTier.peek()].pixelRatio(window.devicePixelRatio || 1));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
   };
   window.addEventListener('resize', onResize);
+  onResize();
   mountDebugNote();
+  // post-processing per quality tier (lazy chunk); the scene renders directly until it is in
+  initDisplay(renderer, scene, camera);
 
   // The store (blockout + products) is code-split so the first JS stays small (CLAUDE.md §15).
   import('../world/storeWorld')
@@ -61,7 +66,7 @@ export function startLoop(
   renderer.setAnimationLoop(() => {
     timer.update();
     runFrameHooks(Math.min(0.1, timer.getDelta()), timer.getElapsed());
-    renderer.render(scene, camera);
+    renderFrame();
     frames++;
     const now = performance.now();
     if (now - last >= 500) {
@@ -71,7 +76,7 @@ export function startLoop(
         drawCalls: info.drawCalls,
         triangles: info.triangles,
         backend,
-        quality: 'auto',
+        quality: `${qualityTier.peek()} (${qualitySource.peek()}${measuredFps.length ? ` ${measuredFps.join('/')} fps` : ''})`,
       };
       frames = 0;
       last = now;

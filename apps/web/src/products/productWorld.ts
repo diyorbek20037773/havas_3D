@@ -35,6 +35,8 @@ import {
 } from 'three/webgpu';
 import { float, vertexColor } from 'three/tsl';
 import { addSceneNote, loadMark } from '../engine/debugNote';
+import { onTierApplied, precompile } from '../engine/display';
+import { qualityTier, TIERS } from '../engine/quality';
 import { onFrame } from '../engine/frame';
 import { highlightedIds } from '../state/ui';
 import { ROW_GAP, UNIT_GAP, type PlanogramFile, type ShelvesFile } from '../world/shelves';
@@ -739,29 +741,11 @@ export async function loadProducts(
   // ---- compile every pipeline up front, off the frame path (WebGPU creates pipelines synchronously on
   // first draw, which starves requestAnimationFrame for seconds; LOD layers would otherwise stall on
   // their first appearance while walking)
-  const saved = new Map<InstancedMesh, [number, boolean]>();
+  // (compiled for the pass the display actually draws with: post render target + MRT layout)
   const compileRoot = new Group();
   compileRoot.add(group);
   if (extra) compileRoot.add(extra);
-  compileRoot.traverse((o) => {
-    if ((o as InstancedMesh).isInstancedMesh) {
-      const im = o as InstancedMesh;
-      saved.set(im, [im.count, im.visible]);
-      im.count = Math.max(1, im.count);
-      im.visible = true;
-    }
-  });
-  try {
-    await ctx.renderer.compileAsync(compileRoot, camera, scene, (e) =>
-      onProgress?.(0.25 + (0.75 * e.loaded) / Math.max(1, e.total)),
-    );
-  } catch (e) {
-    console.warn('product precompile failed', e);
-  }
-  for (const [im, [c, v]] of saved) {
-    im.count = c;
-    im.visible = v;
-  }
+  await precompile(compileRoot, (f) => onProgress?.(0.25 + 0.75 * f));
   loadMark('products-compiled');
   onProgress?.(1);
   if (extra) scene.add(extra);
@@ -769,6 +753,8 @@ export async function loadProducts(
   if (atlas.upgrade) {
     const up = atlas.upgrade;
     afterReadyTask = () => {
+      // weak GPUs (low tier) keep the 2048 atlas
+      if (qualityTier.peek() === 'low') return;
       void up().then((big) => {
         if (!big) return;
         setAtlasTexture(big);
@@ -793,7 +779,12 @@ export async function loadProducts(
     dirty = true;
   };
 
-  // ---- LOD rebuild
+  // ---- LOD rebuild (density < 1 on the low tier: shallower rows and shorter LOD radii, ~70 % instances)
+  let density = 1;
+  let near0 = NEAR0;
+  let mid0 = MID0;
+  let budget = TRI_BUDGET;
+  let rowsNear = MAX_ROWS_NEAR;
   let near = NEAR0;
   let mid = MID0;
   let dirty = true;
@@ -840,7 +831,7 @@ export async function loadProducts(
       if (!visible(b, dist)) continue;
       const k = kinds[b.kind]!;
       const isNear = dist < near;
-      const maxRow = isNear ? (b.low ? MAX_ROWS_NEAR : 2) : 1;
+      const maxRow = isNear ? (b.low ? rowsNear : 2) : 1;
       for (let i = b.u0; i < b.u1; i++) {
         const r = units.row[i]!;
         if (r >= maxRow && !(units.behindGap[i] && r < maxRow + 1)) continue;
@@ -856,13 +847,13 @@ export async function loadProducts(
       }
     impLayer.commit();
     // adapt the LOD radii to the triangle budget
-    if (productTris > TRI_BUDGET) {
+    if (productTris > budget) {
       near = Math.max(1.4, near * 0.88);
       mid = Math.max(3.5, mid * 0.9);
       dirty = true;
-    } else if (productTris < TRI_BUDGET * 0.6 && (near < NEAR0 || mid < MID0)) {
-      near = Math.min(NEAR0, near * 1.06);
-      mid = Math.min(MID0, mid * 1.05);
+    } else if (productTris < budget * 0.6 && (near < near0 || mid < mid0)) {
+      near = Math.min(near0, near * 1.06);
+      mid = Math.min(mid0, mid * 1.05);
     }
     lastPos.copy(cam);
     camera.getWorldDirection(lastDir);
@@ -881,6 +872,16 @@ export async function loadProducts(
     }
   });
   rebuild();
+  onTierApplied((tier) => {
+    density = TIERS[tier].density;
+    near0 = NEAR0 * Math.sqrt(density);
+    mid0 = MID0 * density;
+    budget = TRI_BUDGET * density;
+    rowsNear = Math.max(2, Math.round(MAX_ROWS_NEAR * density));
+    near = Math.min(near, near0);
+    mid = Math.min(mid, mid0);
+    dirty = true;
+  });
 
   effect(() => applyHighlight(new Set(highlightedIds.value)));
 
@@ -916,7 +917,7 @@ export async function loadProducts(
   (window as unknown as { __havasProducts?: unknown }).__havasProducts = {
     counts,
     tris: () => productTris,
-    lod: () => ({ near, mid }),
+    lod: () => ({ near, mid, density }),
     /** Debug: force LOD radii (e.g. setLod(0, 0) shows every block as its far card). */
     setLod: (n: number, m: number) => {
       near = n;

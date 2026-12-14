@@ -1,0 +1,208 @@
+/**
+ * Post-processing per quality tier (CLAUDE.md §2 rules 6, 10, 11; §9). Lazy-loaded chunk.
+ *
+ *   scene pass (MRT: colour, view normal, velocity)
+ *     -> GTAO (high, half res) multiplied in
+ *     -> SSR on the floor only (medium/high): soft, blurred lamps and shelves, never a mirror
+ *     -> bloom on the LED lines only (high threshold, low strength)
+ *     -> AA: TRAA (high) / SMAA (medium) in linear, FXAA (low) after the output transform
+ *     -> AgX + sRGB (renderOutput), subtle vignette
+ */
+import {
+  HalfFloatType,
+  Matrix4,
+  RenderPipeline,
+  UnsignedByteType,
+  type Camera,
+  type Node,
+  type Object3D,
+  type Scene,
+  type WebGPURenderer,
+} from 'three/webgpu';
+import {
+  unpackRGBToNormal,
+  packNormalToRGB,
+  float,
+  getViewPosition,
+  length,
+  mix,
+  mrt,
+  normalView,
+  output,
+  pass,
+  renderOutput,
+  sample,
+  screenUV,
+  smoothstep,
+  uniform,
+  vec2,
+  vec3,
+  vec4,
+  velocity,
+} from 'three/tsl';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { smaa } from 'three/addons/tsl/display/SMAANode.js';
+import { ssr } from 'three/addons/tsl/display/SSRNode.js';
+import { traa } from 'three/addons/tsl/display/TRAANode.js';
+import type { TierSpec } from './quality';
+
+/** Tunables (calibrated by eye on the QA shots; the lightmap bake will re-tune them). */
+export const POST = {
+  /** SSR weight on the floor (x grazing Fresnel x distance fade inside SSRNode): polished tile sheen. */
+  floorReflect: 0.6,
+  /** Reflection blur: roughness driving the SSR blur mip (0.55 -> ~1.5 mips: soft, no mirror). */
+  floorBlur: 0.6,
+  ssrMaxDistance: 12,
+  aoStrength: 0.75,
+  bloomThreshold: 1.6,
+  bloomStrength: 0.18,
+  bloomRadius: 0.35,
+  vignette: 0.16,
+};
+
+export interface Post {
+  render(): void;
+  /** Compiles `root`'s pipelines for this pipeline's scene pass (render target + MRT layout). */
+  precompile(root: Object3D, onProgress: (e: ProgressEvent) => void): Promise<void>;
+  dispose(): void;
+}
+
+type Disposable = { dispose(): void };
+
+/** Subtle lens vignette in display space. */
+function vignette(c: Node): Node {
+  const d = length(screenUV.sub(0.5).mul(vec2(1.0, 0.82)));
+  const v = mix(float(1), smoothstep(0.85, 0.3, d), POST.vignette);
+  return (c as ReturnType<typeof vec4>).mul(vec4(vec3(v), 1));
+}
+
+export function createPost(renderer: WebGPURenderer, scene: Scene, camera: Camera, spec: TierSpec): Post {
+  const pipeline = new RenderPipeline(renderer);
+  // tone mapping / colour space are applied explicitly (FXAA must run after them)
+  pipeline.outputColorTransform = false;
+  const owned: Disposable[] = [pipeline];
+  const dbg: Record<string, unknown> = { POST };
+  if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __havasPost?: unknown }).__havasPost = dbg;
+
+  const scenePass = pass(scene, camera);
+  owned.push(scenePass);
+  const color = scenePass.getTextureNode('output');
+  let hdr: Node = color;
+
+  const needsGBuffer = !!spec.ssr || spec.ao || spec.aa === 'traa';
+  if (needsGBuffer) {
+    scenePass.setMRT(
+      mrt({
+        output,
+        normal: packNormalToRGB(normalView),
+        ...(spec.aa === 'traa' ? { velocity } : {}),
+      }),
+    );
+    scenePass.getTexture('normal').type = UnsignedByteType;
+    if (spec.aa === 'traa') scenePass.getTexture('velocity').type = HalfFloatType;
+  }
+  const depth = scenePass.getTextureNode('depth');
+  const normalTex = needsGBuffer ? scenePass.getTextureNode('normal') : null;
+  const viewNormal = normalTex ? sample((uv) => unpackRGBToNormal(normalTex.sample(uv).xyz)) : null;
+
+  if (spec.ao && viewNormal) {
+    const aoPass = ao(depth, viewNormal, camera);
+    aoPass.resolutionScale = 0.5;
+    aoPass.radius.value = 0.3;
+    aoPass.samples.value = 12;
+    // TRAA (same tier) accumulates the per-frame rotated AO noise
+    aoPass.useTemporalFiltering = spec.aa === 'traa';
+    owned.push(aoPass);
+    dbg.ao = aoPass;
+    // edge-aware spatial denoise (the half-res GTAO speckles on flat grazing shelf tops otherwise)
+    const aoDen = denoise(aoPass.getTextureNode(), depth, viewNormal, camera);
+    owned.push(aoDen);
+    const occ = (aoDen as unknown as ReturnType<typeof vec4>).r;
+    const aoStrength = uniform(POST.aoStrength);
+    dbg.aoStrength = aoStrength;
+    hdr = (hdr as ReturnType<typeof vec4>).mul(vec4(vec3(mix(float(1), occ, aoStrength)), 1));
+  }
+
+  if (spec.ssr && viewNormal && normalTex) {
+    // floor-only reflection mask: up-facing pixels at floor height (no material plumbing needed)
+    const camWorld = uniform(new Matrix4()).onRenderUpdate(() => camera.matrixWorld);
+    const projInv = uniform(new Matrix4()).onRenderUpdate(() => camera.projectionMatrixInverse);
+    const floorReflect = uniform(POST.floorReflect);
+    dbg.floorReflect = floorReflect;
+    const floorMask = sample((uv) => {
+      const n = unpackRGBToNormal(normalTex.sample(uv).xyz);
+      const ny = camWorld.mul(vec4(n, 0)).y;
+      const vp = getViewPosition(uv, depth.sample(uv).r, projInv);
+      const wy = camWorld.mul(vec4(vp, 1)).y;
+      return smoothstep(0.85, 0.97, ny).mul(smoothstep(0.06, 0.02, wy)).mul(floorReflect);
+    });
+    const ssrPass = ssr(color, depth, viewNormal, {
+      metalnessNode: floorMask,
+      roughnessNode: float(POST.floorBlur),
+      camera,
+    });
+    ssrPass.resolutionScale = spec.ssr.scale;
+    ssrPass.maxDistance.value = POST.ssrMaxDistance;
+    ssrPass.thickness.value = 0.3;
+    ssrPass.quality.value = 0.75;
+    ssrPass.blurQuality = 2;
+    owned.push(ssrPass);
+    dbg.ssr = ssrPass;
+    // .a of the SSR output is the hit distance, not coverage: add the colour only
+    hdr = (hdr as ReturnType<typeof vec4>).add(vec4(1, 1, 1, 0).mul(ssrPass));
+  }
+
+  if (spec.bloom) {
+    const b = bloom(color, POST.bloomStrength, POST.bloomRadius, POST.bloomThreshold);
+    owned.push(b);
+    dbg.bloom = b;
+    hdr = (hdr as ReturnType<typeof vec4>).add(vec4(1, 1, 1, 0).mul(b));
+  }
+
+  let out: Node;
+  if (spec.aa === 'traa') {
+    const vel = scenePass.getTextureNode('velocity');
+    const t = traa(hdr, depth, vel, camera);
+    owned.push(t);
+    out = vignette(renderOutput(t));
+  } else if (spec.aa === 'smaa') {
+    const s = smaa(hdr);
+    owned.push(s);
+    out = vignette(renderOutput(s));
+  } else {
+    const f = fxaa(vignette(renderOutput(hdr)));
+    owned.push(f);
+    out = f;
+  }
+  pipeline.outputNode = out;
+
+  return {
+    render: () => pipeline.render(),
+    precompile: (root, onProgress) => {
+      // compileAsync snapshots the render target + MRT synchronously at its start and re-applies
+      // them around every chunk; the frame loop in between sees the restored state
+      const rt = renderer.getRenderTarget();
+      const m = renderer.getMRT();
+      renderer.setRenderTarget(scenePass.renderTarget);
+      renderer.setMRT(scenePass.getMRT());
+      let p: Promise<void>;
+      try {
+        p = renderer.compileAsync(root, camera, scene, onProgress);
+      } finally {
+        renderer.setRenderTarget(rt);
+        renderer.setMRT(m);
+      }
+      return p.finally(() => {
+        // its last chunk leaves the pass target/MRT behind
+        if (renderer.getRenderTarget() === scenePass.renderTarget) renderer.setRenderTarget(rt);
+        if (renderer.getMRT() === scenePass.getMRT()) renderer.setMRT(m);
+      });
+    },
+    dispose: () => {
+      for (const o of owned) o.dispose();
+    },
+  };
+}
