@@ -24,6 +24,7 @@ import { preloadAtlas } from '../products/labels/preload';
 import { buildAoDecals } from './aoDecals';
 import { loadBlockout } from './blockout';
 import type { Shelf, ShelvesFile, V3 } from './shelves';
+import { fetchJson } from '../data/fetchJson';
 
 export interface StoreWorldContext {
   renderer: WebGPURenderer;
@@ -37,10 +38,8 @@ interface LayoutLite {
   ceiling: { lightLines: { y: number; lines: { from: [number, number]; to: [number, number] }[] } };
 }
 
-async function getJson<T>(url: string): Promise<T> {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url}: ${r.status}`);
-  return (await r.json()) as T;
+function getJson<T>(url: string): Promise<T> {
+  return fetchJson<T>(url);
 }
 
 /** A coarse grey box of this store with its LED lines, as the specular/diffuse environment. */
@@ -53,14 +52,20 @@ function storeEnvironment(renderer: WebGPURenderer, scene: Scene, layout: Layout
   );
   room.position.y = H / 2;
   env.add(room);
-  const floor = new Mesh(new BoxGeometry(W, 0.01, D), new MeshBasicMaterial({ color: new Color(0.3, 0.3, 0.29) }));
+  const floor = new Mesh(
+    new BoxGeometry(W, 0.01, D),
+    new MeshBasicMaterial({ color: new Color(0.3, 0.3, 0.29) }),
+  );
   floor.position.y = 0.01;
   env.add(floor);
   const lamp = new MeshBasicMaterial({ color: new Color(6, 6, 5.8) });
   for (const l of layout.ceiling.lightLines.lines) {
     const [x0, z0] = l.from;
     const [x1, z1] = l.to;
-    const m = new Mesh(new BoxGeometry(Math.abs(x1 - x0) + 0.12, 0.02, Math.abs(z1 - z0) + 0.12), lamp);
+    const m = new Mesh(
+      new BoxGeometry(Math.abs(x1 - x0) + 0.12, 0.02, Math.abs(z1 - z0) + 0.12),
+      lamp,
+    );
     m.position.set((x0 + x1) / 2, layout.ceiling.lightLines.y, (z0 + z1) / 2);
     env.add(m);
   }
@@ -165,7 +170,12 @@ export async function loadStoreWorld(ctx: StoreWorldContext): Promise<void> {
 
   const [products, pre] = await Promise.all([productsModP, prefetchP]);
   setLoadProgress(0.4, 'products');
-  await products.loadProducts({ scene, camera, renderer, shelvesFile }, pre, (f) => setLoadProgress(0.4 + 0.58 * f, 'products'), shell);
+  await products.loadProducts(
+    { scene, camera, renderer, shelvesFile },
+    pre,
+    (f) => setLoadProgress(0.4 + 0.58 * f, 'products'),
+    shell,
+  );
   loadMark('products-done');
   addSceneNote('products');
   if (new URLSearchParams(location.search).has('debug'))

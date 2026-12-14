@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import { buildGrid, inflate, type Grid } from './grid';
 import type { Pt, StoreLayout } from './layout';
 import { layoutAnchors, layoutZones, yawOf, type Anchor, type Zone } from './targets';
+import { fetchJson } from '../data/fetchJson';
 
 export interface NavWorld {
   layout: StoreLayout;
@@ -22,10 +23,8 @@ export const playerState = { x: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, bob: 0 
 /** Throttled copy for the UI (about 10 Hz). */
 export const pose = signal({ x: 0, z: 0, yaw: 0 });
 
-async function getJson(url: string): Promise<unknown> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  return (await res.json()) as unknown;
+function getJson(url: string): Promise<unknown> {
+  return fetchJson<unknown>(url);
 }
 
 type Vec3 = [number, number, number];

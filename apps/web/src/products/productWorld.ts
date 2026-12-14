@@ -56,6 +56,7 @@ import {
 } from './materials';
 import { moundColor, PRODUCE, tintRGB, vnoise, type ProduceMesh } from './produce';
 import type { CatalogProduct, PromoLite } from './types';
+import { fetchJson } from '../data/fetchJson';
 
 export interface ProductWorldContext {
   scene: Scene;
@@ -91,12 +92,11 @@ function hashStr(s: string): number {
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
   return h >>> 0;
 }
-const lin = (h: string | undefined, fb: string): V3 => tintRGB(h && /^#[0-9a-f]{6}$/i.test(h) ? h : fb);
+const lin = (h: string | undefined, fb: string): V3 =>
+  tintRGB(h && /^#[0-9a-f]{6}$/i.test(h) ? h : fb);
 
-async function getJson<T>(url: string): Promise<T> {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url}: ${r.status}`);
-  return (await r.json()) as T;
+function getJson<T>(url: string): Promise<T> {
+  return fetchJson<T>(url);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -143,11 +143,17 @@ class Layer {
   count = 0;
   readonly tris: number;
 
-  constructor(geo: BufferGeometry, material: Material | Material[], readonly capacity: number, name: string) {
+  constructor(
+    geo: BufferGeometry,
+    material: Material | Material[],
+    readonly capacity: number,
+    name: string,
+  ) {
     this.data = new Float32Array(capacity * S);
     this.ib = new InstancedInterleavedBuffer(this.data, S);
     this.ib.setUsage(DynamicDrawUsage);
-    for (const [n, off] of INSTANCE_ATTRS) geo.setAttribute(n, new InterleavedBufferAttribute(this.ib, 4, off));
+    for (const [n, off] of INSTANCE_ATTRS)
+      geo.setAttribute(n, new InterleavedBufferAttribute(this.ib, 4, off));
     this.mesh = new InstancedMesh(geo, material, capacity);
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.mats = this.mesh.instanceMatrix.array as Float32Array;
@@ -249,11 +255,16 @@ export async function prefetchProducts(shelvesFile: ShelvesFile): Promise<Produc
   const [catalog, planogram, promoFile] = await Promise.all([
     getJson<{ products: CatalogProduct[] }>('/data/catalog.json'),
     getJson<PlanogramFile>('/data/planogram.json'),
-    getJson<{ promos: PromoLite[] }>('/data/promos.json').catch(() => ({ promos: [] as PromoLite[] })),
+    getJson<{ promos: PromoLite[] }>('/data/promos.json').catch(() => ({
+      promos: [] as PromoLite[],
+    })),
   ]);
   const prep = prepare(catalog, planogram, promoFile.promos, shelvesFile);
   if (prep.index.errors.length) console.warn('planogram errors', prep.index.errors.slice(0, 10));
-  const mobile = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 900;
+  const mobile =
+    typeof navigator !== 'undefined' &&
+    navigator.maxTouchPoints > 0 &&
+    Math.min(screen.width, screen.height) < 900;
   const atlas = await loadAtlas(prep, mobile);
   loadMark(`atlas-${atlas.source}`);
   return { prep, atlas };
@@ -287,7 +298,10 @@ export async function loadProducts(
   for (const s of index.list) {
     const p = products.get(s.productId)!;
     const k = produceKey(p) ?? p.pack;
-    unitTotals.set(k, (unitTotals.get(k) ?? 0) + s.item.facings * s.item.depth * (s.item.stack ?? 1));
+    unitTotals.set(
+      k,
+      (unitTotals.get(k) ?? 0) + s.item.facings * s.item.depth * (s.item.stack ?? 1),
+    );
   }
   const prodMat = produceMaterial();
   for (const [k, ps] of used) {
@@ -353,7 +367,13 @@ export async function loadProducts(
   const SC = new Matrix4();
   const tmpV = new Vector3();
 
-  const pushUnit = (world: Matrix4, data: number[], row: number, behindGap: boolean, block: number): void => {
+  const pushUnit = (
+    world: Matrix4,
+    data: number[],
+    row: number,
+    behindGap: boolean,
+    block: number,
+  ): void => {
     growUnits(units, units.n + 1);
     world.toArray(units.mats, units.n * 16);
     units.data.set(data, units.n * S);
@@ -399,16 +419,42 @@ export async function loadProducts(
       const unitData = (r: () => number): number[] => {
         const t = tints[Math.floor(r() * tints.length)]!;
         const b = 0.92 + r() * 0.14;
-        return [0, 0, 0, 0, shape.rough, 0, 0, hl, t[0] * b, t[1] * b, t[2] * b, 1, 1, r() * 100, 1, 1];
+        return [
+          0,
+          0,
+          0,
+          0,
+          shape.rough,
+          0,
+          0,
+          hl,
+          t[0] * b,
+          t[1] * b,
+          t[2] * b,
+          1,
+          1,
+          r() * 100,
+          1,
+          1,
+        ];
       };
       // footprint of one item as it lies: [along X, height, along Z]
       const foot: V3 = shape.lying ? [w, w, h] : [w, h, d];
-      const itemLocal = (x: number, y: number, z: number, r: () => number, tilt: number): Matrix4 => {
+      const itemLocal = (
+        x: number,
+        y: number,
+        z: number,
+        r: () => number,
+        tilt: number,
+      ): Matrix4 => {
         const sj = 0.9 + r() * 0.18;
         L.makeTranslation(x, y, z);
         R.makeRotationY(shape.lying ? (r() - 0.5) * 0.5 : r() * Math.PI * 2);
         L.multiply(R);
-        if (tilt) L.multiply(R.makeRotationX((r() - 0.5) * tilt)).multiply(R.makeRotationZ((r() - 0.5) * tilt));
+        if (tilt)
+          L.multiply(R.makeRotationX((r() - 0.5) * tilt)).multiply(
+            R.makeRotationZ((r() - 0.5) * tilt),
+          );
         if (shape.lying) {
           // mesh Y (length) -> along Z, resting on its side
           L.multiply(T.makeTranslation(0, w / 2, h / 2)).multiply(R.makeRotationX(-Math.PI / 2));
@@ -417,7 +463,15 @@ export async function loadProducts(
       };
       if (bin) {
         // crate pile: mound + one dense top layer + a few on top
-        const C = new Matrix4().set(...(bin.m.slice(0, 4) as [number, number, number, number]), ...(bin.m.slice(4, 8) as [number, number, number, number]), ...(bin.m.slice(8, 12) as [number, number, number, number]), 0, 0, 0, 1);
+        const C = new Matrix4().set(
+          ...(bin.m.slice(0, 4) as [number, number, number, number]),
+          ...(bin.m.slice(4, 8) as [number, number, number, number]),
+          ...(bin.m.slice(8, 12) as [number, number, number, number]),
+          0,
+          0,
+          0,
+          1,
+        );
         const [BW, BH, BD] = bin.size;
         const fx = foot[0] * 0.98;
         const fz = foot[2] * 0.98;
@@ -438,13 +492,25 @@ export async function loadProducts(
             x = Math.max(-BW / 2 + fx / 2, Math.min(BW / 2 - fx / 2, x));
             z = Math.max(-BD / 2 + fz / 2, Math.min(BD / 2 - fz / 2, z));
             const y = H(x, z) - ih * 0.3;
-            pushUnit(C.clone().multiply(itemLocal(x, y, z, rnd, 0.35)), unitData(rnd), 0, false, bi);
+            pushUnit(
+              C.clone().multiply(itemLocal(x, y, z, rnd, 0.35)),
+              unitData(rnd),
+              0,
+              false,
+              bi,
+            );
           }
         const extra = Math.floor(nx * nz * 0.18);
         for (let i = 0; i < extra; i++) {
           const x = (rnd() - 0.5) * (BW - fx) * 0.8;
           const z = (rnd() - 0.5) * (BD - fz) * 0.8;
-          pushUnit(C.clone().multiply(itemLocal(x, H(x, z) + ih * 0.35, z, rnd, 0.6)), unitData(rnd), 0, false, bi);
+          pushUnit(
+            C.clone().multiply(itemLocal(x, H(x, z) + ih * 0.35, z, rnd, 0.6)),
+            unitData(rnd),
+            0,
+            false,
+            bi,
+          );
         }
         // mound surface below the top layer (hides the empty crate, reads as a deep pile)
         const mc = moundColor(pk.slice(2));
@@ -481,7 +547,13 @@ export async function loadProducts(
               const x = -bw / 2 + cw * (f + 0.5 + L2 * 0.5) + (rnd() - 0.5) * 0.004;
               const z = -(r * (len + ROW_GAP) + len / 2) - 0.004;
               const y = L2 * foot[1] * 0.8;
-              pushUnit(M.clone().multiply(itemLocal(x, y, z, rnd, shape.lying ? 0.15 : 0.12)), unitData(rnd), L2 ? 0 : r, false, bi);
+              pushUnit(
+                M.clone().multiply(itemLocal(x, y, z, rnd, shape.lying ? 0.15 : 0.12)),
+                unitData(rnd),
+                L2 ? 0 : r,
+                false,
+                bi,
+              );
             }
       }
     } else {
@@ -492,9 +564,13 @@ export async function loadProducts(
       const flat = p.lay === 'flat' && (p.pack === 'pillow_chips' || p.pack === 'sachet');
       // clear packs: tint = liquid (oil defaults to golden), else the plastic/glass; dark liquids are opaque-ish
       const liquid = p.label.liquid ?? (p.pack === 'oil_bottle' ? OIL : undefined);
-      const body = arch.mat.clear ? lin(liquid ?? p.label.pet ?? p.label.glass, '#8fa3ab') : lin(bodyColor(p), '#cccccc');
+      const body = arch.mat.clear
+        ? lin(liquid ?? p.label.pet ?? p.label.glass, '#8fa3ab')
+        : lin(bodyColor(p), '#cccccc');
       const lum = 0.2126 * body[0] + 0.7152 * body[1] + 0.0722 * body[2];
-      const clearOp = arch.mat.clear ? Math.min(0.9, arch.mat.clear.opacity + (liquid ? 0.12 + 0.5 * (1 - Math.sqrt(lum)) : 0)) : 1;
+      const clearOp = arch.mat.clear
+        ? Math.min(0.9, arch.mat.clear.opacity + (liquid ? 0.12 + 0.5 * (1 - Math.sqrt(lum)) : 0))
+        : 1;
       // caps: mostly the brand ink, some products use a stock colour from the closure supplier
       const capHex = CAPS[hashStr(p.id) % CAPS.length] ?? p.label.fg;
       const cap = lin(arch.mat.clear || p.pack === 'bottle_hdpe' ? capHex : p.label.fg, '#808080');
@@ -520,12 +596,29 @@ export async function loadProducts(
             const y = k * (h + 0.0008) + 0.0004;
             const yaw = ((rnd() - 0.5) * 3 * Math.PI) / 180;
             L.makeTranslation(x, y, z).multiply(R.makeRotationY(yaw));
-            if (flat) L.multiply(T.makeTranslation(0, h / 2, d / 2)).multiply(R.makeRotationX(-Math.PI / 2));
+            if (flat)
+              L.multiply(T.makeTranslation(0, h / 2, d / 2)).multiply(
+                R.makeRotationX(-Math.PI / 2),
+              );
             L.multiply(SC.makeScale(sc[0], sc[1], sc[2]));
             const shade = Math.max(0.72, 1 - r * 0.07) * (topLevel ? 1 : 0.9);
             pushUnit(
               M.clone().multiply(L),
-              [...lab, cap[0], cap[1], cap[2], hl, body[0], body[1], body[2], clearOp, shade, rnd() * 100, openAbove, 1],
+              [
+                ...lab,
+                cap[0],
+                cap[1],
+                cap[2],
+                hl,
+                body[0],
+                body[1],
+                body[2],
+                clearOp,
+                shade,
+                rnd() * 100,
+                openAbove,
+                1,
+              ],
               r,
               r === 1 && gaps.has(f),
               bi,
@@ -536,7 +629,9 @@ export async function loadProducts(
       // far card: front print repeated facings x stack
       if (entry && !(shelf.tilt ?? 0) && h * stack >= 0.06) {
         const ch = h * stack;
-        const local = new Matrix4().makeTranslation(0, ch / 2, 0.0015).multiply(SC.makeScale(bw, ch, 1));
+        const local = new Matrix4()
+          .makeTranslation(0, ch / 2, 0.0015)
+          .multiply(SC.makeScale(bw, ch, 1));
         const wm = M.clone().multiply(local);
         impIndex = impM.length / 16;
         impM.push(...wm.elements);
@@ -564,10 +659,15 @@ export async function loadProducts(
       }
       const n = new Vector3(...shelf.normal);
       const a = new Vector3(...shelf.along);
-      fe.addScaledVector(n, level.tag[0] + (slot.slot % 2) * 0.0004).add(tmpV.set(0, level.tag[1], 0));
+      fe.addScaledVector(n, level.tag[0] + (slot.slot % 2) * 0.0004).add(
+        tmpV.set(0, level.tag[1], 0),
+      );
       const tw = Math.min(0.08, Math.max(0.05, bw * 0.9));
       const th = tw * 0.5;
-      const tm = new Matrix4().makeBasis(a, new Vector3(0, 1, 0), n).setPosition(fe).multiply(SC.makeScale(tw, th, 1));
+      const tm = new Matrix4()
+        .makeBasis(a, new Vector3(0, 1, 0), n)
+        .setPosition(fe)
+        .multiply(SC.makeScale(tw, th, 1));
       tagM.push(...tm.elements);
       tagD.push(...entry.tag, 0, 0, 0, hl, 0, 0, 0, 1, 1, 0, 1, 1);
       tagIds.push(p.id);
@@ -593,7 +693,13 @@ export async function loadProducts(
   }
 
   // ---- static layers: tags, contact shadows, mounds
-  const staticLayer = (geo: BufferGeometry, mat: Material, m: number[], d: number[], name: string): Layer => {
+  const staticLayer = (
+    geo: BufferGeometry,
+    mat: Material,
+    m: number[],
+    d: number[],
+    name: string,
+  ): Layer => {
     const n = m.length / 16;
     const l = new Layer(geo, mat, Math.max(1, n), name);
     l.mats.set(m);
@@ -607,7 +713,12 @@ export async function loadProducts(
   const blobs = staticLayer(quadGeometry(), contactMaterial(), blobM, blobD, 'contact-shadows');
   blobs.mesh.receiveShadow = false;
   blobs.mesh.renderOrder = 1;
-  const impLayer = new Layer(quadGeometry(), impostorMaterial(tex), Math.max(1, impM.length / 16), 'impostors');
+  const impLayer = new Layer(
+    quadGeometry(),
+    impostorMaterial(tex),
+    Math.max(1, impM.length / 16),
+    'impostors',
+  );
   group.add(impLayer.mesh);
   const impMats = new Float32Array(impM);
   const impData = new Float32Array(impD);
@@ -641,7 +752,9 @@ export async function loadProducts(
     }
   });
   try {
-    await ctx.renderer.compileAsync(compileRoot, camera, scene, (e) => onProgress?.(0.25 + (0.75 * e.loaded) / Math.max(1, e.total)));
+    await ctx.renderer.compileAsync(compileRoot, camera, scene, (e) =>
+      onProgress?.(0.25 + (0.75 * e.loaded) / Math.max(1, e.total)),
+    );
   } catch (e) {
     console.warn('product precompile failed', e);
   }
@@ -719,7 +832,8 @@ export async function loadProducts(
         else if (dist < PRODUCE_FAR && visible(b, dist)) {
           // low/flat packs on tilted racks: no card (it would be a sliver); front row as LOD1 mesh
           const l1 = kinds[b.kind]!.lods[1];
-          for (let i = b.u0; i < b.u1; i++) if (units.row[i]! < 3) l1.push(units.mats, units.data, i);
+          for (let i = b.u0; i < b.u1; i++)
+            if (units.row[i]! < 3) l1.push(units.mats, units.data, i);
         }
         continue;
       }
@@ -757,7 +871,9 @@ export async function loadProducts(
   onFrame((_dt, t) => {
     const cam = camera.getWorldPosition(tmpV);
     camera.getWorldDirection(dir);
-    const moved = cam.distanceToSquared(lastPos) > 0.18 * 0.18 || dir.dot(lastDir) < Math.cos((7 * Math.PI) / 180);
+    const moved =
+      cam.distanceToSquared(lastPos) > 0.18 * 0.18 ||
+      dir.dot(lastDir) < Math.cos((7 * Math.PI) / 180);
     if ((moved || dirty) && t - lastBuild > 0.08) {
       dirty = false;
       lastBuild = t;
@@ -794,7 +910,9 @@ export async function loadProducts(
   });
 
   const counts = { units: units.n, blocks: blocks.length, tags: tags.count };
-  addSceneNote(`products ${placed.length} sku, ${counts.blocks} blocks, ${counts.units} units, atlas ${atlas.size}px@${Math.round(atlas.density)}px/m`);
+  addSceneNote(
+    `products ${placed.length} sku, ${counts.blocks} blocks, ${counts.units} units, atlas ${atlas.size}px@${Math.round(atlas.density)}px/m`,
+  );
   (window as unknown as { __havasProducts?: unknown }).__havasProducts = {
     counts,
     tris: () => productTris,
