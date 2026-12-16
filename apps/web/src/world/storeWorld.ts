@@ -1,6 +1,9 @@
 /**
- * Loads the store into the engine scene: temporary blockout + lights + store-like environment,
- * then the products. Code-split from the main bundle (engine/scene.ts imports it lazily).
+ * Loads the store into the engine scene, then the products. Code-split from the main bundle.
+ *
+ * Default: the baked Blender store (store.glb + Cycles lightmaps + store HDR + product probes, see
+ * storeGlb.ts). `?blockout=1`, or a build without /assets/store/, keeps the temporary Three.js blockout
+ * with its stand-in lights.
  */
 import {
   BackSide,
@@ -20,13 +23,16 @@ import {
 import { effect } from '@preact/signals';
 import { addSceneNote, loadMark, setLoadProgress } from '../engine/debugNote';
 import { tierApplied } from '../engine/display';
-import { autoSelectTier, qualitySource } from '../engine/quality';
+import { autoSelectTier, qualitySource, qualityTier } from '../engine/quality';
 import { camParam, EXTRA_VIEWS, shelfView, yawPitch, type CameraView } from '../engine/views';
 import { bootNav, playerState } from '../nav/world';
 import { preloadAtlas } from '../products/labels/preload';
 import { buildAoDecals } from './aoDecals';
 import { captureStoreEnvironment } from './envCapture';
 import { loadBlockout } from './blockout';
+import { fetchStoreManifest, loadBakedStore, loadStoreEnvironment, STORE_BASE, type BakedStore } from './storeGlb';
+import { loadProbes } from './probes';
+import { BAKED_EXPOSURE } from '../engine/scene';
 import type { Shelf, ShelvesFile, V3 } from './shelves';
 import { fetchJson } from '../data/fetchJson';
 
@@ -149,28 +155,52 @@ export async function loadStoreWorld(ctx: StoreWorldContext): Promise<void> {
   const { renderer, scene, camera } = ctx;
   setLoadProgress(0.03, 'data');
   preloadAtlas();
-  // everything that is only network/decode starts at once: store data, blockout, the product module,
-  // and (as soon as shelves.json is in) the catalog + baked label atlas
+  const useBlockout = new URLSearchParams(location.search).has('blockout');
+  // everything that is only network/decode starts at once: store data, store geometry, the product
+  // module, and (as soon as shelves.json is in) the catalog + baked label atlas
   const shelvesP = getJson<ShelvesFile>('/data/shelves.json');
   const productsModP = import('../products/productWorld');
   const prefetchP = Promise.all([productsModP, shelvesP]).then(([m, sf]) => m.prefetchProducts(sf));
   prefetchP.catch(() => undefined); // surfaced where it is awaited
-  const [layout, shelvesFile, blockout] = await Promise.all([
+  const manifest = useBlockout ? null : await fetchStoreManifest();
+  const bakedP = manifest ? loadBakedStore(manifest, (f) => setLoadProgress(0.05 + 0.25 * f, 'store')) : null;
+  const probesP = manifest ? loadProbes(STORE_BASE) : Promise.resolve(false);
+  const envP = manifest ? loadStoreEnvironment(renderer, manifest).catch((e: unknown) => (console.warn('store HDR failed', e), null)) : null;
+  const [layout, shelvesFile, store] = await Promise.all([
     getJson<LayoutLite>('/data/store_layout.json'),
     shelvesP,
-    loadBlockout(),
+    bakedP ?? loadBlockout(),
   ]);
-  loadMark('blockout-loaded');
+  const baked = manifest ? (store as BakedStore) : null;
+  loadMark(baked ? 'store-loaded' : 'blockout-loaded');
   setLoadProgress(0.3, 'store');
   // the shell stays out of the scene until its pipelines are compiled (together with the products'),
   // so the frames rendered behind the entry screen never build shaders synchronously
   const shell = new Group();
   shell.name = 'store';
-  shell.add(blockout.group, buildAoDecals(shelvesFile, layout.hall));
-  lights(scene, layout);
-  storeEnvironment(renderer, scene, layout);
+  if (baked) {
+    shell.add(baked.group);
+    // all store light is baked: no dynamic lights; reflections + background from the Blender HDR
+    // the store HDR (reflections only on baked surfaces) is not on the critical path: the grey-box
+    // environment stands in until it arrives (§15: store enterable first, the rest in the background)
+    storeEnvironment(renderer, scene, layout);
+    void envP?.then((env) => {
+      if (!env) return;
+      scene.environment = env;
+      scene.environmentIntensity = 1;
+      addSceneNote('store HDR');
+      loadMark('store-hdr');
+    });
+    renderer.toneMappingExposure = BAKED_EXPOSURE;
+    const hasProbes = await probesP;
+    addSceneNote(`baked store (${baked.meshes} meshes, lightmaps${hasProbes ? ', probes' : ''})`);
+  } else {
+    shell.add((store as Awaited<ReturnType<typeof loadBlockout>>).group, buildAoDecals(shelvesFile, layout.hall));
+    lights(scene, layout);
+    storeEnvironment(renderer, scene, layout);
+    addSceneNote('blockout (temporary, no lightmaps)');
+  }
   loadMark('env');
-  addSceneNote('blockout (temporary, no lightmaps)');
 
   const cam = camParam(location.search);
   const view = cam ? resolveView(cam, layout, shelvesFile.shelves) : null;
@@ -187,27 +217,30 @@ export async function loadStoreWorld(ctx: StoreWorldContext): Promise<void> {
   );
   loadMark('products-done');
   addSceneNote('products');
-  for (const l of scene.getObjectsByProperty('isDirectionalLight', true) as DirectionalLight[]) if (l.castShadow) l.shadow.needsUpdate = true;
-  // environment from the store itself (replaces the grey-box stand-in)
-  try {
-    scene.environment = await captureStoreEnvironment(renderer, scene, new Vector3(0, 1.7, 0));
-    scene.environmentIntensity = ENV_INTENSITY;
-    addSceneNote('env: store capture');
-  } catch (e) {
-    console.warn('store environment capture failed', e);
+  if (!baked) {
+    for (const l of scene.getObjectsByProperty('isDirectionalLight', true) as DirectionalLight[]) if (l.castShadow) l.shadow.needsUpdate = true;
+    // environment from the store itself (replaces the grey-box stand-in)
+    try {
+      scene.environment = await captureStoreEnvironment(renderer, scene, new Vector3(0, 1.7, 0));
+      scene.environmentIntensity = ENV_INTENSITY;
+      addSceneNote('env: store capture');
+    } catch (e) {
+      console.warn('store environment capture failed', e);
+    }
+    loadMark('env-captured');
   }
-  loadMark('env-captured');
   if (new URLSearchParams(location.search).has('debug'))
     (window as unknown as { __havas?: unknown }).__havas = { scene, renderer, camera };
   setLoadProgress(1, 'ready');
   document.documentElement.dataset.storeReady = '1';
-  // settle the quality tier on the real frame rate, then the extras (full-resolution label atlas)
+  // settle the quality tier on the real frame rate, then the extras (full-resolution label atlas and lightmaps)
   void autoSelectTier(tierApplied);
   const stop = effect(() => {
     if (qualitySource.value === 'guess') return;
     queueMicrotask(() => {
       stop();
       products.afterReady();
+      if (baked && qualityTier.peek() !== 'low') void baked.upgradeLightmaps();
     });
   });
 }

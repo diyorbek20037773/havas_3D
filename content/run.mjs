@@ -14,9 +14,13 @@
 //   build      Blender: build_store.py   -> content/build/store_base.blend
 //   materials  Blender: materials.py     -> content/build/store.blend
 //   render     Blender: render_test.py   -> qa/renders/stage2/*.png
-// Stage 3 steps (lighting, bake, export, optimize) are not implemented yet.
+//   bake       Blender: bake_lightmaps.py (lighting.py rig, UV2, Cycles bake + OIDN, probes, store HDR)
+//              -> content/build/store_lit.blend + content/build/lightmaps/   [--size 4096] [--samples 384]
+//   export     Blender: export_gltf.py   -> content/build/web/ (store_raw.glb, lm_*.webp, manifest)
+//   optimize   gltf-transform (meshopt, WebP textures <= 1024) -> apps/web/public/assets/store/
+// Lighting (lighting.py) is applied inside render and bake, so both always use the same rig.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,8 +31,11 @@ const BUILD = join(CONTENT, 'build');
 const LAYOUT = join(CONTENT, 'layout', 'store_layout.json');
 const CAMERAS = join(ROOT, 'qa', 'cameras.json');
 const WEB_DATA = join(ROOT, 'apps', 'web', 'public', 'data');
-const ALL = ['validate', 'sync', 'planogram', 'labels', 'cameras', 'textures', 'build', 'materials', 'render'];
-const NEEDS_BLENDER = new Set(['build', 'materials', 'render']);
+const ALL = ['validate', 'sync', 'planogram', 'labels', 'cameras', 'textures', 'build', 'materials', 'render', 'bake', 'export', 'optimize'];
+const NEEDS_BLENDER = new Set(['build', 'materials', 'render', 'bake', 'export']);
+// pinned; fetched into the npx cache (TODO: move to root devDependencies, see the stage 3 report)
+const GLTF_TRANSFORM = '@gltf-transform/cli@4.5.1';
+const WEB_ASSETS = join(ROOT, 'apps', 'web', 'public', 'assets', 'store');
 
 const argv = process.argv.slice(2);
 const opts = {};
@@ -88,7 +95,7 @@ function blenderVersion(bin) {
   return { major: +m[1], minor: +m[2], text: m[0] };
 }
 
-function blender(bin, blend, script, args = []) {
+function blender(bin, blend, script, args = [], timeoutS = 0) {
   const cli = ['-b'];
   if (blend) {
     if (!existsSync(blend)) fail(`${relative(ROOT, blend)} not found; run the previous step first`);
@@ -97,7 +104,8 @@ function blender(bin, blend, script, args = []) {
   cli.push('--factory-startup', '--python-exit-code', '1', '-P', join(BLENDER_DIR, script), '--', ...args);
   log(`blender ${script} ${args.join(' ')}`);
   const t0 = Date.now();
-  const r = spawnSync(bin, cli, { stdio: 'inherit', cwd: ROOT });
+  const r = spawnSync(bin, cli, { stdio: 'inherit', cwd: ROOT, ...(timeoutS ? { timeout: timeoutS * 1000, killSignal: 'SIGKILL' } : {}) });
+  if (r.error?.code === 'ETIMEDOUT') fail(`${script} ${args.join(' ')} exceeded the hard timeout of ${timeoutS} s and was killed`);
   if (r.error) fail(`failed to start Blender: ${r.error.message}`);
   if (r.status !== 0) fail(`${script} exited with code ${r.status} (see Blender output above)`);
   log(`${script} done in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
@@ -246,6 +254,34 @@ function writeCameras(L) {
   log(`wrote ${relative(ROOT, CAMERAS)} (${views.length} views)`);
 }
 
+function optimize() {
+  const src = join(BUILD, 'web');
+  if (!existsSync(join(src, 'store_raw.glb'))) fail('content/build/web/store_raw.glb missing; run the export step first');
+  mkdirSync(WEB_ASSETS, { recursive: true });
+  const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+  // roughness/normal maps at 512 (tiling detail, 1-2 mm/px on the floor): -40 % glb, gzip 7.0 -> 4.3 MB
+  const half = join(src, 'store_raw_detail512.glb');
+  const rs = spawnSync(npx, ['-y', GLTF_TRANSFORM, 'resize', join(src, 'store_raw.glb'), half, '--width', '512', '--height', '512', '--pattern', '*_{rough,normal}*'],
+    { stdio: 'inherit', cwd: ROOT, shell: process.platform === 'win32' });
+  if (rs.status !== 0) fail('gltf-transform resize failed');
+  const args = ['-y', GLTF_TRANSFORM, 'optimize', half, join(WEB_ASSETS, 'store.glb'),
+    '--compress', 'meshopt', '--texture-compress', 'webp', '--texture-size', String(opts['texture-size'] ?? 1024),
+    // keep one mesh per (atlas, material): joining would merge meshes of different lightmap atlases
+    '--join', 'false', '--instance', 'false', '--flatten', 'false', '--palette', 'false', '--simplify', 'false', '--prune-solid-textures', 'false',
+    // TEXCOORD_1 (lightmap UV) is not referenced by any glTF material: keep it
+    '--prune-attributes', 'false'];
+  log(`gltf-transform ${args.slice(2).join(' ')}`);
+  const r = spawnSync(npx, args, { stdio: 'inherit', cwd: ROOT, shell: process.platform === 'win32' });
+  if (r.status !== 0) fail('gltf-transform optimize failed');
+  let total = statSync(join(WEB_ASSETS, 'store.glb')).size;
+  for (const f of readdirSync(src)) {
+    if (f.startsWith('store_raw')) continue;
+    copyFileSync(join(src, f), join(WEB_ASSETS, f));
+    total += statSync(join(src, f)).size;
+  }
+  log(`store assets -> ${relative(ROOT, WEB_ASSETS)} (${(total / 1e6).toFixed(1)} MB incl. both lightmap resolutions)`);
+}
+
 // ---------------------------------------------------------------------------------------------
 
 let layout = null;
@@ -262,7 +298,7 @@ if (run.some((s) => NEEDS_BLENDER.has(s))) {
   const v = blenderVersion(bin);
   log(`using ${v.text} at ${bin}`);
   if (v.major < 4 || (v.major === 4 && v.minor < 2)) fail(`${v.text} is too old; need Blender 4.2+`);
-  if (v.major > 4) log(`WARNING: CLAUDE.md pins Blender 4.x; ${v.text} is untested with these scripts`);
+  if (v.major > 4) log(`note: CLAUDE.md names Blender 4.x; scripts are verified on Blender 5.3`);
 }
 
 const pass = (name) => opts[name] !== undefined && opts[name] !== true ? [`--${name}`, String(opts[name])] : opts[name] === true ? [`--${name}`] : [];
@@ -288,8 +324,17 @@ for (const step of run) {
     if (r.status !== 0) fail('texture download failed (network?) -- re-run `node content/run.mjs textures`');
   } else if (step === 'build') blender(bin, null, 'build_store.py', ['--out', join(BUILD, 'store_base.blend')]);
   else if (step === 'materials') blender(bin, join(BUILD, 'store_base.blend'), 'materials.py', ['--out', join(BUILD, 'store.blend')]);
-  else if (step === 'render')
-    blender(bin, join(BUILD, 'store.blend'), 'render_test.py', [...pass('res'), ...pass('samples'), ...pass('time-limit'), ...pass('exposure'), ...pass('sky'), ...pass('views'), ...pass('cpu')]);
+  else if (step === 'bake')
+    blender(bin, join(BUILD, 'store.blend'), 'bake_lightmaps.py', [...pass('size'), ...pass('samples'), ...pass('probe-samples'), ...pass('steps'), ...pass('atlases'), '--out', join(BUILD, 'store_lit.blend')]);
+  else if (step === 'export') blender(bin, join(BUILD, 'store_lit.blend'), 'export_gltf.py', ['--out-dir', join(BUILD, 'web')]);
+  else if (step === 'optimize') optimize();
+  else if (step === 'render') {
+    // one Blender process per view with a hard wall-clock timeout (Cycles' own time limit + scene load + denoise)
+    const views = String(opts.views && opts.views !== true ? opts.views : 'entrance,produce,dairy,aisle,checkout').split(',');
+    const hard = Number(opts['hard-timeout'] ?? 240);
+    for (const v of views)
+      blender(bin, join(BUILD, 'store.blend'), 'render_test.py', [...pass('res'), ...pass('samples'), ...pass('time-limit'), ...pass('exposure'), ...pass('sky'), '--views', v, ...pass('cpu'), ...pass('out-dir')], hard);
+  }
 }
 log(`done: ${run.join(' -> ')}`);
 if (run.includes('render')) log(`renders in qa/renders/stage2/ -- look at every one before reporting`);

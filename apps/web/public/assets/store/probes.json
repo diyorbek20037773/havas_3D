@@ -1,0 +1,38 @@
+{
+ "generatedBy": "content/blender/bake_lightmaps.py",
+ "unit": "E/pi (diffuse radiance for albedo 1)",
+ "layout": "float16, index = ((iz*ny + iy)*nx + ix)*6 + face, 3 channels (linear rgb)",
+ "faces": [
+  "+x",
+  "-x",
+  "+y",
+  "-y",
+  "+z",
+  "-z"
+ ],
+ "origin": [
+  -15.8,
+  0.3,
+  -10.75
+ ],
+ "step": [
+  0.4,
+  null,
+  0.5
+ ],
+ "ys": [
+  0.3,
+  0.7,
+  1.1,
+  1.5,
+  1.9
+ ],
+ "dims": [
+  80,
+  5,
+  44
+ ],
+ "insideRefilled": 497,
+ "bakeSeconds": 514.1,
+ "samples": 128
+}

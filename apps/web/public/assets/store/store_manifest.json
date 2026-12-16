@@ -1,0 +1,112 @@
+{
+ "generatedBy": "content/blender/export_gltf.py",
+ "glb": "store.glb",
+ "lightmaps": {
+  "arch": {
+   "size": 2048,
+   "scale": 1.58151,
+   "files": {
+    "full": "lm_arch.webp",
+    "half": "lm_arch_half.webp"
+   },
+   "texelsPerM": 37.9
+  },
+  "fix": {
+   "size": 4096,
+   "scale": 1.86923,
+   "files": {
+    "full": "lm_fix.webp",
+    "half": "lm_fix_half.webp"
+   },
+   "texelsPerM": 34.8
+  },
+  "ext": {
+   "size": 1024,
+   "scale": 1.56199,
+   "files": {
+    "full": "lm_ext.webp"
+   },
+   "texelsPerM": 11.0
+  }
+ },
+ "lightmapUnit": "texel = srgb_encode(E/pi / scale); runtime lightMapIntensity = pi * scale (x calibration)",
+ "lightmapChannel": 1,
+ "env": {
+  "position": [
+   0.3,
+   1.65,
+   4.6
+  ],
+  "file": "env.hdr",
+  "size": [
+   2048,
+   1024
+  ]
+ },
+ "probes": "probes.json",
+ "objects": {
+  "ARCH__ceiling_tile": "arch",
+  "ARCH__door_steel": "arch",
+  "ARCH__floor_tile": "arch",
+  "ARCH__grille_dark": "arch",
+  "ARCH__plastic_dark": "arch",
+  "ARCH__skirting": "arch",
+  "ARCH__vent_grille": "arch",
+  "ARCH__wall_paint": "arch",
+  "ARCH__wall_panel": "arch",
+  "EXT__exterior_paving": "ext",
+  "EXT__wall_paint": "ext",
+  "FIX__banner_yellow": "fix",
+  "FIX__basket_plastic": "fix",
+  "FIX__basket_slots": "fix",
+  "FIX__bumper": "fix",
+  "FIX__checkout_body": "fix",
+  "FIX__chiller_body": "fix",
+  "FIX__chiller_interior": "fix",
+  "FIX__crate_plastic": "fix",
+  "FIX__exit_green": "fix",
+  "FIX__extinguisher_red": "fix",
+  "FIX__gondola_back": "fix",
+  "FIX__gondola_dark": "fix",
+  "FIX__gondola_paint": "fix",
+  "FIX__grille_dark": "fix",
+  "FIX__light_housing": "fix",
+  "FIX__plastic_dark": "fix",
+  "FIX__plastic_grip": "fix",
+  "FIX__price_rail": "fix",
+  "FIX__rubber_belt": "fix",
+  "FIX__rubber_black": "fix",
+  "FIX__rubber_mat": "fix",
+  "FIX__safety_black": "fix",
+  "FIX__safety_yellow": "fix",
+  "FIX__seat_fabric": "fix",
+  "FIX__sign_accent": "fix",
+  "FIX__sign_panel": "fix",
+  "FIX__vent_grille": "fix",
+  "FIX__wood_veneer": "fix",
+  "NB__acrylic__GLASS": "",
+  "NB__alu_frame__STATIC_ARCH": "",
+  "NB__alu_frame__STATIC_FIXTURES": "",
+  "NB__banner_accent__STATIC_PROPS": "",
+  "NB__banner_ink__STATIC_PROPS": "",
+  "NB__banner_yellow_text__STATIC_PROPS": "",
+  "NB__brushed_steel__STATIC_ARCH": "",
+  "NB__brushed_steel__STATIC_FIXTURES": "",
+  "NB__brushed_steel__STATIC_PROPS": "",
+  "NB__chiller_led__EMISSIVE": "",
+  "NB__chiller_trim__STATIC_FIXTURES": "",
+  "NB__chrome__STATIC_FIXTURES": "",
+  "NB__chrome__STATIC_PROPS": "",
+  "NB__galvanized__STATIC_FIXTURES": "",
+  "NB__glass__GLASS": "",
+  "NB__glass_dark__GLASS": "",
+  "NB__led_diffuser__EMISSIVE": "",
+  "NB__led_spot__EMISSIVE": "",
+  "NB__screen_glow__EMISSIVE": "",
+  "NB__sign_text__STATIC_PROPS": "",
+  "NB__tbar__STATIC_ARCH": "",
+  "NB__track_black__STATIC_FIXTURES": "",
+  "NB__wire_mesh__STATIC_PROPS": ""
+ },
+ "blender": "5.3.1"
+}

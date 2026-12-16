@@ -6,10 +6,11 @@
  *     -> SSR on the floor only (medium/high): soft, blurred lamps and shelves, never a mirror
  *     -> bloom on the LED lines only (high threshold, low strength)
  *     -> AA: TRAA (high) / SMAA (medium) in linear, FXAA (low) after the output transform
- *     -> AgX + sRGB (renderOutput), subtle vignette
+ *     -> AgX matched to Blender's (agx.ts) + sRGB (renderOutput), subtle vignette
  */
 import {
   HalfFloatType,
+  NoToneMapping,
   Matrix4,
   RenderPipeline,
   UnsignedByteType,
@@ -46,16 +47,20 @@ import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
+import { blenderAgX } from './agx';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import type { TierSpec } from './quality';
 
 /** Tunables (calibrated by eye on the QA shots; the lightmap bake will re-tune them). */
 export const POST = {
-  /** SSR weight on the floor (x grazing Fresnel x distance fade inside SSRNode): polished tile sheen. */
-  floorReflect: 0.6,
-  /** Reflection blur: roughness driving the SSR blur mip (0.55 -> ~1.5 mips: soft, no mirror). */
-  floorBlur: 0.6,
-  ssrMaxDistance: 12,
+  /** SSR weight on the floor (x grazing Fresnel x distance fade inside SSRNode): polished tile sheen.
+   *  Low: the store HDR already gives the tiles their specular sheen; SSR only adds the local lamps and
+   *  shelves (0.6 turned hanging-sign text into white smudges on the aisle floor). */
+  floorReflect: 0.3,
+  /** Reflection blur: roughness driving the SSR blur mip (0.8: matte-polished tile, no readable shapes). */
+  floorBlur: 0.8,
+  /** Rays fade out by this distance (m): far signs and lamps do not reflect. */
+  ssrMaxDistance: 7,
   aoStrength: 0.75,
   bloomThreshold: 1.6,
   bloomStrength: 0.18,
@@ -86,6 +91,10 @@ export function createPost(renderer: WebGPURenderer, scene: Scene, camera: Camer
   const owned: Disposable[] = [pipeline];
   const dbg: Record<string, unknown> = { POST };
   if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __havasPost?: unknown }).__havasPost = dbg;
+
+  // tone mapping: Blender-matched AgX at the renderer's exposure, then the sRGB output transform
+  const exposure = uniform(1).onRenderUpdate(() => renderer.toneMappingExposure);
+  const toDisplay = (c: Node): Node => renderOutput(blenderAgX(c, exposure) as never, NoToneMapping);
 
   const scenePass = pass(scene, camera);
   owned.push(scenePass);
@@ -167,13 +176,13 @@ export function createPost(renderer: WebGPURenderer, scene: Scene, camera: Camer
     const vel = scenePass.getTextureNode('velocity');
     const t = traa(hdr, depth, vel, camera);
     owned.push(t);
-    out = vignette(renderOutput(t));
+    out = vignette(toDisplay(t));
   } else if (spec.aa === 'smaa') {
     const s = smaa(hdr);
     owned.push(s);
-    out = vignette(renderOutput(s));
+    out = vignette(toDisplay(s));
   } else {
-    const f = fxaa(vignette(renderOutput(hdr)));
+    const f = fxaa(vignette(toDisplay(hdr)));
     owned.push(f);
     out = f;
   }

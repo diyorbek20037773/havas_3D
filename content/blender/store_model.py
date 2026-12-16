@@ -92,6 +92,7 @@ class Model:
         self.shelves: list[dict] = []
         self.footprints: list[dict] = []
         self.bins: list[dict] = []  # produce crates: frame + inner size, for fruit piles (web products)
+        self.spots: list[dict] = []  # track spotlights: {pos, dir, cct, lumens, angle} (layout space) for lighting.py
         self._stack = [I4()]
         self._ctx = [(C.COL_FIX, "misc")]
 
@@ -152,7 +153,7 @@ class Model:
         mid = [(p0[i] + p1[i]) / 2 for i in range(3)]
         self.cyl(mid, radius, L, mat, rot=rot_y_to(u), seg=seg, **kw)
 
-    def text(self, center, text, height, mat, rot=None, extrude=0.0015, col=None, zone=None, max_width=None):
+    def text(self, center, text, height, mat, rot=None, extrude=0.0, col=None, zone=None, max_width=None):
         if max_width:
             est = 0.6 * height * len(text)
             if est > max_width:
@@ -290,12 +291,44 @@ def build_arch(M: Model):
             cur = -along
             for op in ops:
                 if op["y"][0] <= 0.01:
-                    M.bx(cur, op["lo"], 0, sh, 0, st, "skirting", bevel=0.002, zone="skirting")
+                    M.bx(cur, op["lo"], 0, sh, WAIN_T, WAIN_T + st, "skirting", bevel=0.002, zone="skirting")
                     cur = op["hi"]
-            M.bx(cur, along, 0, sh, 0, st, "skirting", bevel=0.002, zone="skirting")
+            M.bx(cur, along, 0, sh, WAIN_T, WAIN_T + st, "skirting", bevel=0.002, zone="skirting")
+            build_wainscot(M, ops, along)
 
             for op in ops:
                 build_opening(M, op, t)
+
+
+WAIN_T = 0.012  # wall panel (wainscot) thickness
+
+
+def build_wainscot(M: Model, ops, along):
+    """Lower-wall HPL cladding with a stainless bumper rail (cart protection), in the current wall frame."""
+    w = M.layout["hall"].get("wainscot")
+    if not w:
+        return
+    top = w["height"]
+    cur = -along
+    segs = []
+    for op in ops:
+        if op["y"][0] <= 0.01:
+            segs.append((cur, op["lo"], top))
+        else:
+            segs.append((cur, op["lo"], top))
+            segs.append((op["lo"], op["hi"], min(top, op["y"][0] - 0.035)))
+        cur = op["hi"]
+    segs.append((cur, along, top))
+    with M.frame(zone="wainscot"):
+        for a, b, h in segs:
+            if b - a < 0.05 or h < 0.1:
+                continue
+            # panels 1.22 m wide with a 4 mm shadow joint
+            n = max(1, round((b - a) / 1.22))
+            pw = (b - a) / n
+            for i in range(n):
+                M.bx(a + i * pw + 0.002, a + (i + 1) * pw - 0.002, 0, h, 0, WAIN_T, "wall_panel", bevel=0.0015)
+            M.bx(a, b, h, h + 0.06, 0, WAIN_T + 0.022, "brushed_steel", bevel=0.004, seg=2)
 
 
 def build_opening(M: Model, op, t):
@@ -972,6 +1005,210 @@ def yaw_to(p, t):
 # ----------------------------------------------------------------------------------------------
 
 
+# ----------------------------------------------------------------------------------------------
+# ceiling structure and devices, track spots, ducts, banners (detail density, CLAUDE.md §2 rule 9)
+
+
+def build_ceiling_grid(M: Model):
+    """Exposed 24 mm T-bar grid of the 600 mm lay-in ceiling, aligned with the tile texture (origin = hall corner)."""
+    h = M.layout["hall"]
+    W, D, H = h["width"], h["depth"], h["height"]
+    g = h.get("ceilingGrid", 0.6)
+    hx, hz = W / 2, D / 2
+    bw, bh = 0.024, 0.012
+    with M.frame(col=C.COL_ARCH, zone="ceiling_grid"):
+        nx = int(round(W / g))
+        for i in range(1, nx):
+            x = -hx + i * g
+            M.bx(x - bw / 2, x + bw / 2, H - bh, H, -hz, hz, "tbar", bevel=0.002)
+        nz = int(round(D / g))
+        for i in range(1, nz):
+            z = -hz + i * g
+            M.bx(-hx, hx, H - bh, H, z - bw / 2, z + bw / 2, "tbar", bevel=0.002)
+        # perimeter wall angle
+        for (x0, x1, z0, z1) in ((-hx, hx, -hz, -hz + 0.024), (-hx, hx, hz - 0.024, hz), (-hx, -hx + 0.024, -hz, hz), (hx - 0.024, hx, -hz, hz)):
+            M.bx(x0, x1, H - 0.02, H, z0, z1, "tbar", bevel=0.002)
+
+
+def _grid_points(M: Model, pitch_x, pitch_z, ox=0.0, oz=0.0, margin=1.0):
+    h = M.layout["hall"]
+    hx, hz = h["width"] / 2, h["depth"] / 2
+    g = h.get("ceilingGrid", 0.6)
+    pts = []
+    x = -hx + margin + ox
+    while x < hx - margin + 1e-6:
+        z = -hz + margin + oz
+        while z < hz - margin + 1e-6:
+            # snap to a tile centre
+            sx = -hx + (math.floor((x + hx) / g) + 0.5) * g
+            sz = -hz + (math.floor((z + hz) / g) + 0.5) * g
+            pts.append((sx, sz))
+            z += pitch_z
+        x += pitch_x
+    return pts
+
+
+def _clear_of_lines(M: Model, x, z, d=0.35):
+    for line in M.layout["ceiling"]["lightLines"]["lines"]:
+        (xa, za), (xb, zb) = line["from"], line["to"]
+        if min(xa, xb) - d <= x <= max(xa, xb) + d and min(za, zb) - d <= z <= max(za, zb) + d:
+            return False
+    for xd, zd in M.layout["ceiling"]["diffusers"]["positions"]:
+        if abs(x - xd) < 0.6 and abs(z - zd) < 0.6:
+            return False
+    v = M.layout.get("vestibule")
+    if v and v["rect"]["x"][0] - 0.2 <= x <= v["rect"]["x"][1] + 0.2 and v["rect"]["z"][0] - 0.2 <= z <= v["rect"]["z"][1] + 0.2:
+        return False
+    return True
+
+
+def build_ceiling_devices(M: Model):
+    """Sprinkler heads, smoke detectors, CCTV domes, emergency exit signs."""
+    c = M.layout["ceiling"]
+    H = M.layout["hall"]["height"]
+    dev = c.get("devices", {})
+    with M.frame(col=C.COL_FIX, zone="ceiling_devices"):
+        sp = dev.get("sprinklerPitch", 3.0)
+        for x, z in _grid_points(M, sp, sp, 0.3, 0.3):
+            if not _clear_of_lines(M, x, z, 0.2):
+                continue
+            M.cyl((x, H - 0.006, z), 0.03, 0.012, "chrome", seg=12)
+            M.cyl((x, H - 0.025, z), 0.007, 0.03, "chrome", seg=8)
+            M.cyl((x, H - 0.045, z), 0.014, 0.004, "chrome", seg=10)
+        dp = dev.get("detectorPitch", 6.0)
+        for x, z in _grid_points(M, dp, dp, 1.8, 1.2, margin=1.5):
+            if not _clear_of_lines(M, x, z, 0.3):
+                continue
+            M.cyl((x, H - 0.018, z), 0.055, 0.036, "light_housing", seg=20)
+            M.cyl((x, H - 0.04, z), 0.035, 0.01, "light_housing", seg=16)
+        for x, z in dev.get("cameras", []):
+            M.cyl((x, H - 0.015, z), 0.075, 0.03, "light_housing", seg=24)
+            for k, (r, hgt) in enumerate(((0.065, 0.025), (0.055, 0.025), (0.04, 0.02))):
+                M.cyl((x, H - 0.03 - 0.0125 - 0.025 * k, z), r, hgt, "glass_dark", seg=20, col=C.COL_GLASS)
+    for ex in dev.get("exitSigns", []):
+        x, z = ex["pos"]
+        with M.frame(mul(T(x, ex.get("y", 2.45), z), RY(ex.get("yaw", 0))), col=C.COL_PROPS, zone="signs"):
+            M.box((0, 0, 0), (0.36, 0.16, 0.05), "light_housing", bevel=0.006)
+            for yaw in (0, 180):
+                with M.frame(RY(yaw)):
+                    M.box((0, 0, 0.026), (0.33, 0.13, 0.002), "exit_green", bevel=0)
+                    M.text((0.03, 0.012, 0.0275), "CHIQISH", 0.045, "sign_text", max_width=0.24)
+                    M.text((0.03, -0.035, 0.0275), "ВЫХОД", 0.03, "sign_text", max_width=0.2)
+                    M.box((-0.13, 0, 0.0275), (0.04, 0.07, 0.0005), "sign_text", bevel=0)
+            if ex.get("hang", True):
+                for xs in (-0.14, 0.14):
+                    M.cyl((xs, (0.08 + (M.layout["hall"]["height"] - ex.get("y", 2.45))) / 2, 0), 0.0015,
+                          M.layout["hall"]["height"] - ex.get("y", 2.45) - 0.08, "chrome", seg=6)
+
+
+def build_tracks(M: Model):
+    """Surface-mounted 3-phase tracks with adjustable spotlights aimed at the fresh displays."""
+    H = M.layout["hall"]["height"]
+    for ti, tr in enumerate(M.layout["ceiling"].get("tracks", [])):
+        (xa, za), (xb, zb) = tr["from"], tr["to"]
+        drop = tr.get("drop", 0.0)
+        y = H - drop
+        n = tr["spots"]
+        with M.frame(col=C.COL_FIX, zone="tracks"):
+            if abs(xb - xa) > abs(zb - za):
+                M.bx(min(xa, xb), max(xa, xb), y - 0.034, y, za - 0.018, za + 0.018, "track_black", bevel=0.003)
+            else:
+                M.bx(xa - 0.018, xa + 0.018, y - 0.034, y, min(za, zb), max(za, zb), "track_black", bevel=0.003)
+            if drop > 0:
+                for f in (0.08, 0.5, 0.92):
+                    px, pz = xa + (xb - xa) * f, za + (zb - za) * f
+                    M.cyl((px, y + drop / 2, pz), 0.0015, drop, "chrome", seg=6)
+            for k in range(n):
+                f = (k + 0.5) / n
+                px, pz = xa + (xb - xa) * f, za + (zb - za) * f
+                tx, ty, tz = tr["aim"][k % len(tr["aim"])] if isinstance(tr["aim"][0], list) else tr["aim"]
+                # aim: along the track the spots follow their own position
+                if tr.get("aimFollow", True):
+                    if abs(xb - xa) > abs(zb - za):
+                        tx = px
+                    else:
+                        tz = pz
+                pivot = (px, y - 0.09, pz)
+                d = [tx - pivot[0], ty - pivot[1], tz - pivot[2]]
+                L = math.sqrt(sum(v * v for v in d))
+                u = [v / L for v in d]
+                M.box((px, y - 0.05, pz), (0.05, 0.035, 0.09), "track_black", bevel=0.006)  # adapter
+                M.cyl((px, y - 0.08, pz), 0.008, 0.03, "track_black", seg=8)  # stem
+                M.box((px, y - 0.095, pz), (0.11, 0.012, 0.012), "track_black", bevel=0.004)  # yoke bar
+                head = [pivot[i] + u[i] * 0.03 for i in range(3)]
+                M.cyl(tuple(head), 0.042, 0.13, "track_black", rot=rot_y_to(u), seg=20)
+                rim = [pivot[i] + u[i] * 0.098 for i in range(3)]
+                M.cyl(tuple(rim), 0.036, 0.004, "led_spot", rot=rot_y_to(u), seg=20, col=C.COL_EMIT)
+                tail = [pivot[i] - u[i] * 0.045 for i in range(3)]
+                M.cyl(tuple(tail), 0.03, 0.02, "track_black", rot=rot_y_to(u), seg=16)
+                M.spots.append({"pos": [round(pivot[i] + u[i] * 0.1, 4) for i in range(3)], "dir": [round(v, 5) for v in u],
+                                "cct": tr.get("cct", 3500), "lumens": tr.get("lumens", 1800), "angle": tr.get("beam", 36)})
+
+
+def build_ducts(M: Model):
+    """Exposed spiral supply ducts below the ceiling with hanger straps and round outlets."""
+    H = M.layout["hall"]["height"]
+    for du in M.layout["ceiling"].get("ducts", []):
+        (xa, za), (xb, zb) = du["from"], du["to"]
+        r = du["diameter"] / 2
+        y = H - du.get("gap", 0.12) - r
+        with M.frame(col=C.COL_FIX, zone="ducts"):
+            M.tube((xa, y, za), (xb, y, zb), r, "galvanized", seg=24)
+            L = math.hypot(xb - xa, zb - za)
+            n = max(1, int(L / 1.5))
+            ux, uz = (xb - xa) / L, (zb - za) / L
+            for i in range(n + 1):  # spiral-seam bands / couplings
+                px, pz = xa + ux * L * i / n, za + uz * L * i / n
+                M.tube((px - ux * 0.02, y, pz - uz * 0.02), (px + ux * 0.02, y, pz + uz * 0.02), r + 0.006, "galvanized", seg=24)
+            m = max(1, int(L / 2.4))
+            for i in range(m + 1):
+                px, pz = xa + ux * L * i / m, za + uz * L * i / m
+                M.tube((px, y + r, pz), (px, H, pz), 0.004, "chrome", seg=6)
+            for i in range(du.get("outlets", 0)):
+                f = (i + 0.5) / du["outlets"]
+                px, pz = xa + ux * L * f, za + uz * L * f
+                M.cyl((px, y - r - 0.05, pz), r * 0.5, 0.1, "galvanized", seg=20)
+                M.cyl((px, y - r - 0.105, pz), r * 0.62, 0.012, "vent_grille", seg=24)
+            # end caps
+            for px, pz in ((xa, za), (xb, zb)):
+                M.cyl((px, y, pz), r + 0.004, 0.01, "galvanized", rot=rot_y_to((ux, 0, uz)), seg=24)
+
+
+def build_banners(M: Model):
+    """Hanging double-sided promo banners and wall graphics (TODO(havas): real campaign artwork and texts)."""
+    b = M.layout.get("banners", {})
+    H = M.layout["hall"]["height"]
+    for it in b.get("hanging", []):
+        x, z = it["pos"]
+        w, hgt = it.get("size", [0.6, 1.1])
+        top = it.get("top", 3.45)
+        yc = top - hgt / 2
+        with M.frame(mul(T(x, yc, z), RY(it.get("yaw", 0))), col=C.COL_PROPS, zone="banners"):
+            M.box((0, 0, 0), (w, hgt, 0.004), "banner_yellow", bevel=0.001)
+            M.box((0, hgt / 2 - 0.012, 0), (w + 0.01, 0.024, 0.014), "plastic_dark", bevel=0.004)  # top rail
+            M.box((0, -hgt / 2 + 0.01, 0), (w + 0.01, 0.02, 0.012), "plastic_dark", bevel=0.004)  # bottom weight
+            for yaw in (0, 180):
+                with M.frame(RY(yaw)):
+                    M.box((0, hgt / 2 - 0.16, 0.0025), (w - 0.04, 0.24, 0.001), "sign_panel", bevel=0)
+                    M.text((0, hgt / 2 - 0.13, 0.0032), it["title"], 0.09, "sign_text", max_width=w - 0.1)
+                    M.text((0, hgt / 2 - 0.235, 0.0032), it.get("title_ru", ""), 0.045, "sign_text", max_width=w - 0.12)
+                    M.text((0, -0.02, 0.0028), it["big"], 0.26, "banner_accent", max_width=w - 0.06)
+                    M.text((0, -0.24, 0.0028), it.get("sub", ""), 0.05, "banner_ink", max_width=w - 0.1)
+                    M.text((0, -hgt / 2 + 0.07, 0.0028), it.get("note", "Demo narxlar"), 0.028, "banner_ink", max_width=w - 0.1)
+            for xs in (-w / 2 + 0.04, w / 2 - 0.04):
+                M.cyl((xs, (hgt / 2 + (H - yc)) / 2, 0), 0.0015, H - yc - hgt / 2, "chrome", seg=6)
+    for it in b.get("wall", []):
+        c = wall_local(it["wall"], it["center"])
+        w, hgt = it["size"]
+        y = it["y"]
+        with M.frame(wall_frame(M.layout, it["wall"]), col=C.COL_PROPS, zone="banners"):
+            with M.frame(T(c, y, 0.012)):
+                M.box((0, 0, 0), (w, hgt, 0.02), "sign_panel", bevel=0.004, seg=2)
+                M.box((0, -hgt / 2 + 0.05, 0.0105), (w - 0.06, 0.03, 0.002), "sign_accent", bevel=0)
+                M.text((0, 0.1, 0.0112), it["title"], hgt * 0.32, "banner_yellow_text", max_width=w - 0.3)
+                M.text((0, -0.17, 0.0112), it.get("sub", ""), hgt * 0.14, "sign_text", max_width=w - 0.5)
+
+
 def build(layout: dict) -> Model:
     M = Model(layout)
     build_arch(M)
@@ -982,9 +1219,14 @@ def build(layout: dict) -> Model:
     build_bread_island(M)
     build_checkouts(M)
     build_ceiling(M)
+    build_ceiling_grid(M)
+    build_ceiling_devices(M)
+    build_tracks(M)
+    build_ducts(M)
     build_wall_details(M)
     build_floor_markings(M)
     build_signs(M)
+    build_banners(M)
     build_carts_baskets(M)
     build_helpers(M)
     return M
@@ -1044,7 +1286,7 @@ REQUIRED_DEPTS = {"produce", "bread", "dairy", "meat", "grocery", "drinks", "swe
 REQUIRED_VIEWS = ["entrance", "produce", "dairy", "aisle", "checkout"]
 # decals, glass, light diffusers and large architectural slabs are intentionally unbevelled
 NO_BEVEL_OK = {"floor_tile", "ceiling_tile", "shell", "exterior_paving", "wall_paint", "led_diffuser", "chiller_led", "screen_glow",
-               "safety_yellow", "safety_black", "grille_dark", "wire_mesh"}
+               "safety_yellow", "safety_black", "grille_dark", "wire_mesh", "exit_green", "sign_text"}
 
 
 def validate(M: Model):

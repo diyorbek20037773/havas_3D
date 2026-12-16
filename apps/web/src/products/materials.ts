@@ -33,6 +33,14 @@ import {
   vertexColor,
 } from 'three/tsl';
 import type { ArchetypeMaterial } from './archetypes';
+import { probeIrradiance, probeWeight } from '../world/probes';
+import { withEnvDiffuse } from '../world/envDiffuse';
+
+/** Baked probe light (diffuse, E/pi) for a surface of albedo `col` and metalness `metal` (0 before probes load). */
+function probeDiffuse(col: unknown, metal: unknown = 0) {
+  const k = typeof metal === 'number' ? float(1 - metal) : float(1).sub(metal as never);
+  return (col as ReturnType<typeof vec3>).mul(probeIrradiance(normalWorld)).mul(k);
+}
 
 /** Floats per instance in the interleaved instance buffer. */
 export const INSTANCE_STRIDE = 16;
@@ -85,7 +93,7 @@ function occlusion(refH: number) {
  * (each D3D12/Metal pipeline compile costs ~0.2-0.3 s and stalls frames).
  */
 export function opaqueMaterial(atlas: Texture, mat: ArchetypeMaterial, refH: number): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial();
+  const m = withEnvDiffuse(new MeshStandardNodeMaterial(), probeWeight.oneMinus());
   const u = {
     rough: uniform(new Vector4(mat.label.rough, mat.body.rough, mat.cap.rough, mat.metal.rough)),
     metal: uniform(new Vector4(mat.label.metal, mat.body.metal, mat.cap.metal, mat.metal.metal)),
@@ -99,7 +107,8 @@ export function opaqueMaterial(atlas: Texture, mat: ArchetypeMaterial, refH: num
   const print = atlasTex(atlas, labelUV);
   const metalCol = vec3(0.62, 0.63, 0.64);
   const base = select(isL, print.rgb, select(isB, iBody.rgb, select(isC, iCap.rgb, metalCol)));
-  m.colorNode = base.mul(occlusion(refH));
+  const albedo = base.mul(occlusion(refH));
+  m.colorNode = albedo;
 
   // micro variation without per-pixel noise (fill-rate bound on phones): every pack gets its own
   // sheen from the instance seed; film/paper grain comes from the print itself (atlas grain layer)
@@ -112,14 +121,15 @@ export function opaqueMaterial(atlas: Texture, mat: ArchetypeMaterial, refH: num
   const roughLabel = u.rough.x.add(seedVar.mul(u.grain)).add(brushed.mul(0.1)).sub(ink.mul(0.06));
   const roughMetal = u.rough.w.add(seedVar.mul(0.06)).add(brushed.mul(0.18));
   m.roughnessNode = clamp(select(isL, roughLabel, select(isB, u.rough.y, select(isC, u.rough.z, roughMetal))), 0.04, 1);
-  m.metalnessNode = select(isL, u.metal.x, select(isB, u.metal.y, select(isC, u.metal.z, u.metal.w)));
-  m.emissiveNode = highlight();
+  const metal = select(isL, u.metal.x, select(isB, u.metal.y, select(isC, u.metal.z, u.metal.w)));
+  m.metalnessNode = metal;
+  m.emissiveNode = highlight().add(probeDiffuse(albedo, metal));
   return m;
 }
 
 /** Clear PET / glass shell: tinted, glossy, fresnel-weighted opacity (cheap transmission stand-in). */
 export function clearMaterial(mat: ArchetypeMaterial): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial();
+  const m = withEnvDiffuse(new MeshStandardNodeMaterial(), probeWeight.oneMinus());
   m.transparent = true;
   m.depthWrite = false;
   m.side = DoubleSide;
@@ -138,19 +148,20 @@ export function clearMaterial(mat: ArchetypeMaterial): MeshStandardNodeMaterial 
 
 /** Loose produce: vertex colours x per-instance tint; roughness per instance (iCap.x). */
 export function produceMaterial(): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial();
+  const m = withEnvDiffuse(new MeshStandardNodeMaterial(), probeWeight.oneMinus());
   const vc = vertexColor();
   // vertex alpha = cavity/occlusion baked into the mesh; skin variation is in the vertex colours
-  m.colorNode = vc.rgb.mul(iBody.rgb).mul(vc.a).mul(iMisc.x);
+  const albedo = vc.rgb.mul(iBody.rgb).mul(vc.a).mul(iMisc.x);
+  m.colorNode = albedo;
   m.roughnessNode = clamp(iCap.x.add(fract(iMisc.y.mul(0.618)).sub(0.5).mul(0.1)), 0.15, 1);
   m.metalnessNode = float(0);
-  m.emissiveNode = highlight();
+  m.emissiveNode = highlight().add(probeDiffuse(albedo));
   return m;
 }
 
 /** Far LOD card: front print repeated facings x stack, alpha-cut silhouette. */
 export function impostorMaterial(atlas: Texture): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial();
+  const m = withEnvDiffuse(new MeshStandardNodeMaterial(), probeWeight.oneMinus());
   const rep = vec2(iMisc.z, iMisc.w);
   const u = uv().mul(rep);
   const local = fract(u);
@@ -161,23 +172,24 @@ export function impostorMaterial(atlas: Texture): MeshStandardNodeMaterial {
   const t = atlasTex(atlas, tileUV).grad(gx, gy);
   // thin dark gaps between neighbouring units
   const edge = smoothstep(0.0, 0.03, local.x).mul(smoothstep(1.0, 0.97, local.x));
-  m.colorNode = t.rgb.mul(iMisc.x).mul(edge.mul(0.35).add(0.65));
+  const albedo = t.rgb.mul(iMisc.x).mul(edge.mul(0.35).add(0.65));
+  m.colorNode = albedo;
   m.opacityNode = t.a;
   m.alphaTest = 0.5;
   m.roughnessNode = float(0.5);
   m.metalnessNode = float(0);
-  m.emissiveNode = highlight();
+  m.emissiveNode = highlight().add(probeDiffuse(albedo));
   return m;
 }
 
 /** Shelf-edge price cards: printed card stock in a clear PVC rail (slight sheen). */
 export function tagMaterial(atlas: Texture): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial();
+  const m = withEnvDiffuse(new MeshStandardNodeMaterial(), probeWeight.oneMinus());
   const t = atlasTex(atlas, iLabel.xy.add(uv().mul(iLabel.zw)));
   m.colorNode = t.rgb;
   m.roughnessNode = float(0.32);
   m.metalnessNode = float(0);
-  m.emissiveNode = highlight().add(t.rgb.mul(0.05));
+  m.emissiveNode = highlight().add(t.rgb.mul(0.05)).add(probeDiffuse(t.rgb));
   return m;
 }
 

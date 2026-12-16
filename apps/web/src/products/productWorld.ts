@@ -33,7 +33,8 @@ import {
   type Scene,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { float, vertexColor } from 'three/tsl';
+import { float, normalWorld, vertexColor } from 'three/tsl';
+import { probeIrradiance } from '../world/probes';
 import { addSceneNote, loadMark } from '../engine/debugNote';
 import { onTierApplied, precompile } from '../engine/display';
 import { qualityTier, TIERS } from '../engine/quality';
@@ -67,8 +68,9 @@ export interface ProductWorldContext {
   shelvesFile: ShelvesFile;
 }
 
-/** Product triangle budget (the store blockout/glb takes the rest of the 600k). */
-const TRI_BUDGET = 270_000;
+/** Product triangle budget at full density (the baked store glb takes ~300k of the 600k cap). The tier
+ *  budget is TRI_BUDGET * density^1.5: high/medium 250k (~550k total), low 146k (~445k total). */
+const TRI_BUDGET = 250_000;
 const NEAR0 = 2.8;
 const MID0 = 6.0;
 const PRODUCE_FAR = 22;
@@ -730,6 +732,7 @@ export async function loadProducts(
     const mm = new MeshStandardNodeMaterial();
     mm.colorNode = vertexColor().rgb;
     mm.roughnessNode = float(0.85);
+    mm.emissiveNode = vertexColor().rgb.mul(probeIrradiance(normalWorld));
     const mesh = new Mesh(mg, mm);
     mesh.name = 'produce-mounds';
     mesh.receiveShadow = true;
@@ -785,6 +788,9 @@ export async function loadProducts(
   let mid0 = MID0;
   let budget = TRI_BUDGET;
   let rowsNear = MAX_ROWS_NEAR;
+  let rowsNear0 = MAX_ROWS_NEAR;
+  /** Budget squeeze beyond the minimum LOD radii (0 = none, see rebuild). */
+  let squeeze = 0;
   let near = NEAR0;
   let mid = MID0;
   let dirty = true;
@@ -831,11 +837,12 @@ export async function loadProducts(
       if (!visible(b, dist)) continue;
       const k = kinds[b.kind]!;
       const isNear = dist < near;
-      const maxRow = isNear ? (b.low ? rowsNear : 2) : 1;
+      // squeeze 1: tall packs show one row near; squeeze 2: near packs use the light LOD as well
+      const maxRow = isNear ? (b.low ? rowsNear : squeeze >= 1 ? 1 : 2) : 1;
       for (let i = b.u0; i < b.u1; i++) {
         const r = units.row[i]!;
         if (r >= maxRow && !(units.behindGap[i] && r < maxRow + 1)) continue;
-        const lod = isNear && r === 0 ? 0 : 1;
+        const lod = isNear && r === 0 && squeeze < 2 ? 0 : 1;
         if (!k.lods[lod].push(units.mats, units.data, i)) k.lods[1].push(units.mats, units.data, i);
       }
     }
@@ -846,18 +853,33 @@ export async function loadProducts(
         productTris += l.count * l.tris;
       }
     impLayer.commit();
-    // adapt the LOD radii to the triangle budget
+    // adapt the LOD radii (then the near row depth) to the triangle budget
+    const nearMin = 1.4 * density;
+    const midMin = 3.5 * density;
     if (productTris > budget) {
-      near = Math.max(1.4, near * 0.88);
-      mid = Math.max(3.5, mid * 0.9);
+      if (near > nearMin || mid > midMin) {
+        near = Math.max(nearMin, near * 0.88);
+        mid = Math.max(midMin, mid * 0.9);
+      } else if (rowsNear > 1) rowsNear--;
+      else if (squeeze < 2) squeeze++;
+      else if (mid > 1.6) mid = Math.max(1.6, mid * 0.85); // squeeze 3: far cards come closer
+      else return finishRebuild();
       dirty = true;
-    } else if (productTris < budget * 0.6 && (near < near0 || mid < mid0)) {
-      near = Math.min(near0, near * 1.06);
-      mid = Math.min(mid0, mid * 1.05);
+    } else if (productTris < budget * 0.6) {
+      if (mid < midMin) mid = Math.min(midMin, mid * 1.05);
+      else if (squeeze > 0) squeeze--;
+      else if (rowsNear < rowsNear0) rowsNear++;
+      else if (near < near0 || mid < mid0) {
+        near = Math.min(near0, near * 1.06);
+        mid = Math.min(mid0, mid * 1.05);
+      }
     }
-    lastPos.copy(cam);
-    camera.getWorldDirection(lastDir);
+    finishRebuild();
   };
+  function finishRebuild(): void {
+    lastPos.copy(camera.getWorldPosition(tmpV));
+    camera.getWorldDirection(lastDir);
+  }
 
   onFrame((_dt, t) => {
     const cam = camera.getWorldPosition(tmpV);
@@ -876,8 +898,9 @@ export async function loadProducts(
     density = TIERS[tier].density;
     near0 = NEAR0 * Math.sqrt(density);
     mid0 = MID0 * density;
-    budget = TRI_BUDGET * density;
-    rowsNear = Math.max(2, Math.round(MAX_ROWS_NEAR * density));
+    budget = TRI_BUDGET * density ** 1.5;
+    rowsNear0 = Math.max(2, Math.round(MAX_ROWS_NEAR * density));
+    rowsNear = rowsNear0;
     near = Math.min(near, near0);
     mid = Math.min(mid, mid0);
     dirty = true;
@@ -917,6 +940,18 @@ export async function loadProducts(
   (window as unknown as { __havasProducts?: unknown }).__havasProducts = {
     counts,
     tris: () => productTris,
+    /** Debug: product triangles per kind and LOD (largest first) plus the budget state. */
+    breakdown: () => ({
+      budget,
+      squeeze,
+      rowsNear,
+      kinds: kinds
+        .flatMap((k) => k.lods.map((l, li) => [`${k.key}:${li}`, l.count, l.count * l.tris] as const))
+        .filter((e) => e[2] > 0)
+        .sort((a, b) => b[2] - a[2])
+        .slice(0, 8),
+      impostors: impLayer.count,
+    }),
     lod: () => ({ near, mid, density }),
     /** Debug: force LOD radii (e.g. setLod(0, 0) shows every block as its far card). */
     setLod: (n: number, m: number) => {

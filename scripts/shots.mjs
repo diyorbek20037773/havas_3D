@@ -8,7 +8,8 @@
 // a full gondola bay) on the high tier, and `aisle` + `shelf1m` again on the low tier (so the low tier
 // is checked for "cartoon" too), waits until the store and products are loaded, and writes
 // qa/shots/<id>.png (high) / <id>-<tier>.png at 1600x900, qa/shots/stats.json and qa/compare.html
-// (Korzinka reference from qa/reference/<id>.* or korzinka_*<id>*.* on the left, Havas on the right).
+// (three columns: Blender Cycles test render qa/renders/stage2/<id>.png | Havas web | Korzinka reference
+// from qa/reference/<id>.* or korzinka_*<id>*.*).
 // Starts the web dev server itself when nothing answers on --base.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -84,18 +85,23 @@ async function main() {
     refFiles.filter((f) => /\.(png|jpe?g|webp)$/i.test(f) && f.startsWith('korzinka_') && f.includes(id) && !f.includes('overlay')).map((f) => `reference/${f}`)[0];
   const rows = ALL.map((id) => {
     const r = ref(id);
-    const left = r ? `<img src="${r}" alt="Korzinka ${id}">` : `<div class="missing">qa/reference/${id}.png yo'q</div>`;
-    return `<section><h2>${id}</h2><div class="pair">${left}<img src="shots/${id}.png" alt="Havas ${id}"></div></section>`;
+    const korz = r ? `<img src="${r}" alt="Korzinka ${id}">` : `<div class="missing">qa/reference/${id}.png yo'q</div>`;
+    const blend = existsSync(join(ROOT, 'qa', 'renders', 'stage2', `${id}.png`))
+      ? `<img src="renders/stage2/${id}.png" alt="Blender ${id}">`
+      : `<div class="missing">Blender render yo'q</div>`;
+    return `<section><h2>${id}</h2><div class="trio">${blend}<img src="shots/${id}.png" alt="Havas ${id}">${korz}</div></section>`;
   }).join('\n') + ALL.filter((id) => existsSync(join(OUT, shotName(id, 'low')))).map((id) =>
     `<section><h2>${id} — low tier (left: high)</h2><div class="pair"><img src="shots/${id}.png" alt="Havas ${id} high"><img src="shots/${shotName(id, 'low')}" alt="Havas ${id} low"></div></section>`,
   ).join('\n');
   writeFileSync(
     join(ROOT, 'qa', 'compare.html'),
-    `<!doctype html><meta charset="utf-8"><title>Korzinka vs Havas</title>
+    `<!doctype html><meta charset="utf-8"><title>Blender | Havas | Korzinka</title>
 <style>body{font:14px system-ui;background:#1b1b1b;color:#eee;margin:16px}h2{font-weight:600}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pair img{width:100%;height:auto;display:block}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.trio{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.pair img,.trio img{width:100%;height:auto;display:block}.cols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;color:#aaa}
 .missing{display:grid;place-items:center;background:#2a2a2a;aspect-ratio:16/9;color:#999}</style>
-<h1>Chapda Korzinka (qa/reference), o'ngda Havas (qa/shots)</h1>
+<h1>Havas: Blender (Cycles) | Havas web | Korzinka</h1>
+<div class="cols"><div>Blender test render (qa/renders/stage2, bo'sh javonlar)</div><div>Havas brauzerda (qa/shots)</div><div>Korzinka 3D (qa/reference)</div></div>
 ${rows}
 `,
   );

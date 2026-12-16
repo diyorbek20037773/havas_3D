@@ -24,6 +24,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@gltf-transform/cli": "4.5.1",
     "@playwright/test": "1.66.0",
     "concurrently": "9.2.5",
     "eslint": "10.17.0",

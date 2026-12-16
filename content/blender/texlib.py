@@ -158,7 +158,7 @@ def flat_normal(h, w):
 
 def floor_tiles(speckle_color, speckle_rough, speckle_size, wear_mask, *, tile=0.6, tiles=2, px=2048, grout_mm=3.0,
                 target=0.66, saturation=0.12, tint_jitter=0.03, grout_hex="#77766f", rough_lo=0.1, rough_hi=0.24,
-                grout_rough=0.75, rough_tiles=8, rough_px=2048, wear_amount=0.16, seed=7):
+                grout_rough=0.75, rough_tiles=8, rough_px=2048, wear_amount=0.16, seed=7, tint=None):
     """Polished porcelain floor: tiles x tiles block (albedo/normal) and rough_tiles block (roughness+wear).
 
     Each tile samples the speckle texture with a random 90-degree rotation and offset (real tiles are
@@ -181,7 +181,7 @@ def floor_tiles(speckle_color, speckle_rough, speckle_size, wear_mask, *, tile=0
             r = np.roll(np.rot90(np.tile(sr, (per, per)), k), (oy, ox), (0, 1))
             j = 1 + rng.normal(0, tint_jitter)
             jit[(ty, tx)] = j
-            alb[ty * tpx : (ty + 1) * tpx, tx * tpx : (tx + 1) * tpx] = albedo_from_texture(c, target * j, saturation, contrast=0.55)
+            alb[ty * tpx : (ty + 1) * tpx, tx * tpx : (tx + 1) * tpx] = albedo_from_texture(c, target * j, saturation, contrast=0.55, tint=tint)
             rgh[ty * tpx : (ty + 1) * tpx, tx * tpx : (tx + 1) * tpx] = roughness_from(r, rough_lo, rough_hi)
     g = max(1, int(round(grout_mm / 1000 / tile * tpx / 2)))
     yy = np.arange(px) % tpx

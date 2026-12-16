@@ -15,7 +15,8 @@
     "floorTile": 0.6,
     "ceilingGrid": 0.6,
     "skirtingHeight": 0.1,
-    "skirtingThickness": 0.015
+    "skirtingThickness": 0.015,
+    "wainscot": { "height": 1.1, "_note": "HPL lower-wall cladding + stainless bumper rail (cart protection)" }
   },
 
   "openings": [
@@ -181,7 +182,40 @@
     "diffusers": {
       "size": 0.6,
       "positions": [[-12.9, -4.2], [-12.9, 1.8], [-6.9, -4.2], [-6.9, 1.8], [-0.9, -4.2], [-0.9, 1.8], [3.5, -4.2], [3.5, 1.8], [11.1, -1.2], [11.1, 7.8], [-9.3, 7.2], [-3.3, 7.2], [3.3, 7.2], [-3.3, -9.6], [6.6, -9.6]]
-    }
+    },
+    "devices": {
+      "sprinklerPitch": 3.0,
+      "detectorPitch": 6.0,
+      "cameras": [[-6.1, -0.6], [6.0, -5.0], [9.6, 6.6], [-10.0, 7.4], [0.3, -9.6], [13.0, -4.4]],
+      "exitSigns": [
+        { "pos": [12.9, -10.93], "y": 2.4, "yaw": 0, "hang": false },
+        { "pos": [11.0, 8.52], "y": 2.62, "yaw": 180, "hang": false }
+      ]
+    },
+    "tracks": [
+      { "from": [9.45, 0.3], "to": [9.45, 6.9], "spots": 6, "aim": [11.0, 0.8, 0], "cct": 3500, "lumens": 1800, "beam": 36 },
+      { "from": [12.95, 0.3], "to": [12.95, 6.9], "spots": 6, "aim": [11.6, 0.8, 0], "cct": 3500, "lumens": 1800, "beam": 36 },
+      { "from": [14.75, 0.4], "to": [14.75, 6.6], "spots": 5, "aim": [15.6, 1.1, 0], "cct": 3500, "lumens": 1800, "beam": 40 },
+      { "from": [9.6, -7.3], "to": [9.6, -1.9], "spots": 5, "aim": [11.2, 0.9, 0], "cct": 3000, "lumens": 1600, "beam": 36 },
+      { "from": [14.75, -9.0], "to": [14.75, -1.8], "spots": 5, "aim": [15.6, 0.9, 0], "cct": 3000, "lumens": 1600, "beam": 40 }
+    ],
+    "ducts": [
+      { "from": [-15.5, -10.45], "to": [9.8, -10.45], "diameter": 0.5, "gap": 0.14, "outlets": 6 },
+      { "from": [-15.45, -10.7], "to": [-15.45, 9.8], "diameter": 0.45, "gap": 0.14, "outlets": 5 }
+    ]
+  },
+
+  "banners": {
+    "_note": "TODO(havas): campaign artwork, slogans and discounts are DEMO placeholders",
+    "hanging": [
+      { "pos": [8.0, 6.0], "title": "AKSIYA", "title_ru": "АКЦИЯ", "big": "-20%", "sub": "Meva-sabzavot" },
+      { "pos": [8.0, 1.2], "title": "HAFTA TAKLIFI", "title_ru": "Предложение недели", "big": "1+1", "sub": "Maishiy kimyo" },
+      { "pos": [-1.3, 3.95], "title": "YANGI NARX", "title_ru": "Новая цена", "big": "-15%", "sub": "Shirinliklar" },
+      { "pos": [-10.9, 3.95], "title": "AKSIYA", "title_ru": "АКЦИЯ", "big": "-10%", "sub": "Ichimliklar" }
+    ],
+    "wall": [
+      { "wall": "left", "center": 7.6, "y": 2.35, "size": [3.4, 0.9], "title": "BIZDA ARZONROQ", "sub": "У нас дешевле" }
+    ]
   },
 
   "wallDetails": {

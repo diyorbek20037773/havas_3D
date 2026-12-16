@@ -20,9 +20,11 @@ import texlib as TX
 MATERIALS: dict[str, dict] = {
     # --- architecture -------------------------------------------------------------------------
     # mid-tone porcelain (~0.56) with a visible darker grout so fixtures read against it
+    # warm sand porcelain (~0.58) with a visible darker grout so fixtures read against it
     "floor_tile": {"recipe": "floor_tiles", "size": 1.2, "rough_size": 4.8,
-                   "params": {"target": 0.56, "grout_hex": "#55534d", "grout_mm": 5.0}},
-    "wall_paint": {"base": {"tex": "plaster", "target": 0.77, "sat": 0.25, "contrast": 0.8},
+                   "params": {"target": 0.55, "grout_hex": "#5a544c", "grout_mm": 5.0, "tint": "#d4ccc0", "saturation": 0.35}},
+    # warm cream emulsion (albedo ~0.75, CLAUDE.md rule 2), never pure white
+    "wall_paint": {"base": {"tex": "plaster", "target": 0.74, "sat": 0.25, "contrast": 0.8, "tint": "#e9e0d1"},
                    "rough": {"tex": "plaster", "lo": 0.78, "hi": 0.93, "wear": ("imperfections", -0.12)},
                    "normal": {"tex": "plaster", "strength": 0.5}, "size": (2.0, 1.0)},
     "ceiling_tile": {"base": {"tex": "ceiling", "target": 0.79, "sat": 0.0, "contrast": 1.0},
@@ -42,15 +44,15 @@ MATERIALS: dict[str, dict] = {
     "light_housing": {"base": {"color": "#cbccca", "detail": "plaster", "contrast": 0.6},
                       "rough": {"tex": "plastic", "lo": 0.32, "hi": 0.45}, "normal": {"tex": "plastic", "strength": 0.2}, "size": 0.5},
     # --- gondolas and chillers ------------------------------------------------------------------
-    "gondola_paint": {"base": {"color": "#aaa69e", "detail": "plaster", "contrast": 0.6},
+    "gondola_paint": {"base": {"color": "#c4c3bd", "detail": "plaster", "contrast": 0.45},
                       "rough": {"tex": "plastic", "lo": 0.26, "hi": 0.4, "wear": ("imperfections", 0.14)}, "normal": {"tex": "plastic", "strength": 0.35}, "size": 0.5},
-    "gondola_back": {"base": {"color": "#94918b", "detail": "plaster", "contrast": 0.6}, "perforate": {"pitch": 0.025, "d": 0.006},
+    "gondola_back": {"base": {"color": "#b4b2ac", "detail": "plaster", "contrast": 0.45}, "perforate": {"pitch": 0.025, "d": 0.006},
                      "rough": {"tex": "plastic", "lo": 0.38, "hi": 0.52, "wear": ("imperfections", 0.1)}, "normal": {"tex": "plastic", "strength": 0.35}, "size": 0.5},
     "gondola_dark": {"base": {"color": "#2a2b2d", "detail": "plaster", "contrast": 0.6},
                      "rough": {"tex": "plastic", "lo": 0.4, "hi": 0.55, "wear": ("imperfections", 0.15)}, "normal": {"tex": "plastic", "strength": 0.35}, "size": 0.5},
     "price_rail": {"base": {"color": "#5f6266", "detail": "plaster", "contrast": 0.6},
                    "rough": {"tex": "plastic", "lo": 0.22, "hi": 0.32, "wear": ("fingerprints", 0.12)}, "normal": {"tex": "plastic", "strength": 0.2}, "size": 0.5},
-    "chiller_body": {"base": {"color": "#c6c8c7", "detail": "plaster", "contrast": 0.6},
+    "chiller_body": {"base": {"color": "#d6d7d3", "detail": "plastic", "contrast": 0.08},
                      "rough": {"tex": "plastic", "lo": 0.28, "hi": 0.42, "wear": ("imperfections", 0.12)}, "normal": {"tex": "plastic", "strength": 0.25}, "size": 0.5},
     "chiller_interior": {"base": {"color": "#cccecd", "detail": "plaster", "contrast": 0.6},
                          "rough": {"tex": "plastic", "lo": 0.25, "hi": 0.38, "wear": ("fingerprints", 0.1)}, "normal": {"tex": "plastic", "strength": 0.2}, "size": 0.5},
@@ -96,10 +98,25 @@ MATERIALS: dict[str, dict] = {
                      "rough": {"tex": "plastic", "lo": 0.35, "hi": 0.5}, "normal": {"tex": "plastic", "strength": 0.3},
                      "alpha": {"recipe": "slots"}, "size": 0.16},
     "plastic_grip": {"base": {"color": "#1f2021", "detail": "rubber", "contrast": 0.2}, "rough": {"tex": "rubber", "lo": 0.5, "hi": 0.65}, "size": 0.2},
+    # --- detail pass: wall cladding, ceiling structure, services --------------------------------
+    "wall_panel": {"base": {"color": "#8f806e", "detail": "plaster", "contrast": 0.35},
+                   "rough": {"tex": "plastic", "lo": 0.34, "hi": 0.48, "wear": ("imperfections", 0.14)}, "normal": {"tex": "plastic", "strength": 0.25}, "size": 1.0},
+    "tbar": {"base": {"color": "#e2e1dc", "detail": "plastic", "contrast": 0.3},
+             "rough": {"tex": "plastic", "lo": 0.32, "hi": 0.45}, "normal": {"tex": "plastic", "strength": 0.15}, "size": 0.5},
+    "track_black": {"base": {"color": "#161616", "detail": "plastic", "contrast": 0.3},
+                    "rough": {"tex": "plastic", "lo": 0.42, "hi": 0.58, "wear": ("fingerprints", 0.08)}, "normal": {"tex": "plastic", "strength": 0.2}, "size": 0.3},
+    "galvanized": {"base": {"color": "#a7abae", "detail": "polished", "contrast": 0.35}, "metal": 1.0,
+                   "rough": {"tex": "brushed", "lo": 0.3, "hi": 0.5, "wear": ("imperfections", 0.12)}, "normal": {"tex": "brushed", "strength": 0.3}, "size": 0.6},
+    "exit_green": {"base": {"color": "#138a4c", "detail": "plastic", "contrast": 0.2}, "rough": {"tex": "plastic", "lo": 0.25, "hi": 0.35}, "size": 0.3},
+    "banner_yellow": {"base": {"brand": "yellow", "detail": "plaster", "contrast": 0.25},
+                      "rough": {"tex": "plastic", "lo": 0.45, "hi": 0.6}, "normal": {"tex": "plastic", "strength": 0.1}, "size": 0.6},
+    "banner_yellow_text": {"base": {"brand": "yellow", "detail": "plaster", "contrast": 0.2}, "rough": {"tex": "plastic", "lo": 0.3, "hi": 0.4}, "size": 0.5},
+    "banner_accent": {"base": {"brand": "orange", "detail": "plaster", "contrast": 0.2}, "rough": {"tex": "plastic", "lo": 0.4, "hi": 0.5}, "size": 0.5},
+    "banner_ink": {"base": {"color": "#23271f", "detail": "plaster", "contrast": 0.2}, "rough": {"tex": "plastic", "lo": 0.4, "hi": 0.5}, "size": 0.5},
     # --- brand (signs only: CLAUDE.md section 2 rule 2) -------------------------------------------
-    "sign_panel": {"base": {"brand": "green", "detail": "plaster", "contrast": 0.6},
+    "sign_panel": {"base": {"brand": "green", "detail": "plaster", "contrast": 0.22},
                    "rough": {"tex": "plastic", "lo": 0.28, "hi": 0.38}, "normal": {"tex": "plastic", "strength": 0.15}, "size": 0.5},
-    "sign_accent": {"base": {"brand": "yellow", "detail": "plaster", "contrast": 0.6},
+    "sign_accent": {"base": {"brand": "yellow", "detail": "plaster", "contrast": 0.22},
                     "rough": {"tex": "plastic", "lo": 0.28, "hi": 0.38}, "normal": {"tex": "plastic", "strength": 0.15}, "size": 0.5},
     "sign_text": {"base": {"brand": "white", "detail": "plaster", "contrast": 0.6}, "rough": {"tex": "plastic", "lo": 0.3, "hi": 0.4}, "size": 0.5},
     # --- transparent ------------------------------------------------------------------------------
@@ -110,6 +127,7 @@ MATERIALS: dict[str, dict] = {
     # --- emissive (radiance in Blender units; calibrated in stage 3 against lux targets) ----------
     "led_diffuser": {"shader": "emissive", "cct": 5500, "strength": 14.0, "base_color": "#d8d8d6", "rough": {"tex": "plastic", "lo": 0.5, "hi": 0.6}, "size": 0.5},
     "chiller_led": {"shader": "emissive", "cct": 6000, "strength": 10.0, "base_color": "#d8d8d6", "rough": {"tex": "plastic", "lo": 0.5, "hi": 0.6}, "size": 0.5},
+    "led_spot": {"shader": "emissive", "cct": 3500, "strength": 40.0, "base_color": "#d8d8d6", "rough": {"tex": "plastic", "lo": 0.3, "hi": 0.4}, "size": 0.3},
     "screen_glow": {"shader": "emissive", "emit_hex": "#9db6d6", "strength": 1.2, "base_color": "#0d0e10", "rough": {"tex": "fingerprints", "lo": 0.05, "hi": 0.15}, "size": 0.3},
 }
 
