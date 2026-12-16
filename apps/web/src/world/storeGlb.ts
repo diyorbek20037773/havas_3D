@@ -6,7 +6,9 @@
  *   lightMap: lm_<atlas>.webp, sRGB-encoded E/pi / scale  ->  lightMapIntensity = pi * scale * LM_CALIBRATION
  *   environment: specular only on lightmapped surfaces (the lightmap already holds the diffuse light);
  *                full (diffuse + specular) on metals, glass and the other unbaked parts
- * Progressive: the half-resolution atlases load first, the full ones replace them in the background.
+ * Progressive (§15): store.glb (shell, floor, ceiling, gondolas, chillers, checkouts; 512 px textures) and
+ * the half-resolution atlases gate "ready"; store_detail.glb (signs, chiller interiors, baskets, track
+ * lights, vents) and the full atlases stream in after entry.
  */
 import {
   Color,
@@ -15,6 +17,7 @@ import {
   Mesh,
   MeshStandardMaterial,
   MeshStandardNodeMaterial,
+  type Object3D,
   PMREMGenerator,
   SRGBColorSpace,
   TextureLoader,
@@ -42,6 +45,8 @@ interface AtlasInfo {
 
 export interface StoreManifest {
   glb: string;
+  /** Streamed after the store is enterable (export_gltf.py DETAIL_PREFIXES). */
+  detail?: string;
   lightmaps: Record<string, AtlasInfo>;
   lightmapChannel: number;
   env?: { position: [number, number, number]; file: string; size: [number, number] } | null;
@@ -88,6 +93,9 @@ export interface BakedStore {
   manifest: StoreManifest;
   /** Swaps the half-resolution lightmaps for the full ones (call after the store is ready). */
   upgradeLightmaps(): Promise<void>;
+  /** Loads store_detail.glb (call after the store is ready), lets `compile` build its pipelines off-screen,
+   *  then adds it to `group`; resolves to its triangle count. */
+  loadDetail(compile?: (root: Object3D) => Promise<unknown>): Promise<number>;
   meshes: number;
   triangles: number;
 }
@@ -120,52 +128,59 @@ export async function loadBakedStore(manifest: StoreManifest, onProgress?: (f: n
   const baked = new Map<string, MeshStandardNodeMaterial[]>();
   const group = new Group();
   group.name = 'store_baked';
-  let triangles = 0;
-  let meshes = 0;
-  const all: Mesh[] = [];
-  gltf.scene.traverse((o) => {
-    if ((o as Mesh).isMesh) all.push(o as Mesh);
-  });
-  for (const mesh of all) {
-    const extras = (mesh.userData ?? {}) as { havas_lightmap?: string; havas_material?: string };
-    const atlas = extras.havas_lightmap || (mesh.parent?.userData as { havas_lightmap?: string } | undefined)?.havas_lightmap || '';
-    const key = extras.havas_material ?? (mesh.parent?.userData as { havas_material?: string } | undefined)?.havas_material ?? '';
-    const src = mesh.material as MeshStandardMaterial;
-    if (atlas && lmByAtlas.has(atlas) && mesh.geometry.getAttribute('uv1')) {
-      const m = toBaked(src);
-      m.lightMap = lmByAtlas.get(atlas)!;
-      m.lightMapIntensity = Math.PI * manifest.lightmaps[atlas]!.scale * LM_CALIBRATION;
-      m.envMapIntensity = ENV_SPECULAR;
-      mesh.material = m;
-      const list = baked.get(atlas) ?? [];
-      list.push(m);
-      baked.set(atlas, list);
-    } else if (key === 'glass' || key === 'acrylic') {
-      // cheap glass: tinted, glossy, thin; no transmission pass (WebGPU cost) and no depth write
-      const m = new MeshStandardNodeMaterial({ color: new Color('#eef3f1'), roughness: 0.04, metalness: 0 });
-      m.transparent = true;
-      m.opacity = key === 'glass' ? 0.1 : 0.18;
-      m.depthWrite = false;
-      m.side = DoubleSide;
-      mesh.material = m;
-      mesh.renderOrder = 5;
-    } else {
-      src.envMapIntensity = ENV_UNBAKED;
-      if (key === 'glass_dark') src.transparent = false;
+
+  /** Lightmapped PBR on baked meshes, cheap glass, full environment on the rest. Returns triangles. */
+  const prepare = (root: Group): { meshes: number; triangles: number } => {
+    let triangles = 0;
+    let meshes = 0;
+    const all: Mesh[] = [];
+    root.traverse((o) => {
+      if ((o as Mesh).isMesh) all.push(o as Mesh);
+    });
+    for (const mesh of all) {
+      const extras = (mesh.userData ?? {}) as { havas_lightmap?: string; havas_material?: string };
+      const atlas = extras.havas_lightmap || (mesh.parent?.userData as { havas_lightmap?: string } | undefined)?.havas_lightmap || '';
+      const key = extras.havas_material ?? (mesh.parent?.userData as { havas_material?: string } | undefined)?.havas_material ?? '';
+      const src = mesh.material as MeshStandardMaterial;
+      if (atlas && lmByAtlas.has(atlas) && mesh.geometry.getAttribute('uv1')) {
+        const m = toBaked(src);
+        m.lightMap = lmByAtlas.get(atlas)!;
+        m.lightMapIntensity = Math.PI * manifest.lightmaps[atlas]!.scale * LM_CALIBRATION;
+        m.envMapIntensity = ENV_SPECULAR;
+        mesh.material = m;
+        const list = baked.get(atlas) ?? [];
+        list.push(m);
+        baked.set(atlas, list);
+      } else if (key === 'glass' || key === 'acrylic') {
+        // cheap glass: tinted, glossy, thin; no transmission pass (WebGPU cost) and no depth write
+        const m = new MeshStandardNodeMaterial({ color: new Color('#eef3f1'), roughness: 0.04, metalness: 0 });
+        m.transparent = true;
+        m.opacity = key === 'glass' ? 0.1 : 0.18;
+        m.depthWrite = false;
+        m.side = DoubleSide;
+        mesh.material = m;
+        mesh.renderOrder = 5;
+      } else {
+        src.envMapIntensity = ENV_UNBAKED;
+        if (key === 'glass_dark') src.transparent = false;
+      }
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      const idx = mesh.geometry.index;
+      triangles += (idx ? idx.count : mesh.geometry.getAttribute('position').count) / 3;
+      meshes++;
     }
-    mesh.matrixAutoUpdate = false;
-    mesh.updateMatrix();
-    const idx = mesh.geometry.index;
-    triangles += (idx ? idx.count : mesh.geometry.getAttribute('position').count) / 3;
-    meshes++;
-  }
+    root.updateMatrixWorld(true);
+    return { meshes, triangles };
+  };
+
+  const core = prepare(gltf.scene);
   group.add(gltf.scene);
-  gltf.scene.updateMatrixWorld(true);
-  return {
+  const store: BakedStore = {
     group,
     manifest,
-    meshes,
-    triangles,
+    meshes: core.meshes,
+    triangles: core.triangles,
     async upgradeLightmaps() {
       for (const a of atlasNames) {
         const info = manifest.lightmaps[a]!;
@@ -177,7 +192,18 @@ export async function loadBakedStore(manifest: StoreManifest, onProgress?: (f: n
         old?.dispose();
       }
     },
+    async loadDetail(compile) {
+      if (!manifest.detail) return 0;
+      const d = await loader.loadAsync(STORE_BASE + manifest.detail);
+      const r = prepare(d.scene);
+      await compile?.(d.scene);
+      group.add(d.scene);
+      store.meshes += r.meshes;
+      store.triangles += r.triangles;
+      return r.triangles;
+    },
   };
+  return store;
 }
 
 /** The Blender HDR of this store (equirect) prefiltered to a PMREM. */

@@ -71,6 +71,18 @@ export interface ProductWorldContext {
 /** Product triangle budget at full density (the baked store glb takes ~300k of the 600k cap). The tier
  *  budget is TRI_BUDGET * density^1.5: high/medium 250k (~550k total), low 146k (~445k total). */
 const TRI_BUDGET = 250_000;
+/** Whole-frame triangle caps (store + products): §15 allows 600k; the low tier (weak phones) is held at
+ *  440k. The product budget shrinks to what the loaded store geometry leaves (setStoreTriangles). */
+const FRAME_TRIS: Record<keyof typeof TIERS, number> = { low: 440_000, medium: 590_000, high: 590_000 };
+/** Instanced price tags, impostor cards and other per-frame extras outside the product layers. */
+const FRAME_MARGIN = 12_000;
+let storeTris = 300_000;
+let onStoreTris: (() => void) | null = null;
+/** The store geometry currently in the scene (core, then + detail once it has streamed in). */
+export function setStoreTriangles(n: number): void {
+  storeTris = n;
+  onStoreTris?.();
+}
 const NEAR0 = 2.8;
 const MID0 = 6.0;
 const PRODUCE_FAR = 22;
@@ -286,8 +298,9 @@ export async function loadProducts(
   ctx: ProductWorldContext,
   pre?: ProductPrefetch,
   onProgress?: (f: number) => void,
-  /** Not-yet-added store geometry compiled in the same pass (pipelines build in parallel), then added. */
-  extra?: Object3D,
+  /** Not-yet-added store geometry compiled in the same pass (pipelines build in parallel), then added.
+   *  A promise lets the units build (CPU) run while the store is still downloading. */
+  extraIn?: Object3D | Promise<Object3D>,
 ): Promise<void> {
   const { scene, camera, shelvesFile } = ctx;
   const { prep, atlas } = pre ?? (await prefetchProducts(shelvesFile));
@@ -741,6 +754,7 @@ export async function loadProducts(
 
   loadMark('units-built');
   onProgress?.(0.25);
+  const extra = await extraIn;
   // ---- compile every pipeline up front, off the frame path (WebGPU creates pipelines synchronously on
   // first draw, which starves requestAnimationFrame for seconds; LOD layers would otherwise stall on
   // their first appearance while walking)
@@ -756,15 +770,14 @@ export async function loadProducts(
   if (atlas.upgrade) {
     const up = atlas.upgrade;
     afterReadyTask = () => {
-      // weak GPUs (low tier) keep the 2048 atlas
-      if (qualityTier.peek() === 'low') return;
-      void up().then((big) => {
+      // the 1024 first-load atlas -> 2048 (phones and the low tier) or the 4096 bake (desktop)
+      void up(qualityTier.peek() !== 'low').then((big) => {
         if (!big) return;
-        setAtlasTexture(big);
+        setAtlasTexture(big.tex);
         // the old texture is released once the bindings have moved to the new one
         window.setTimeout(() => tex.dispose(), 2000);
         loadMark('atlas-upgraded');
-        addSceneNote('atlas 4096');
+        addSceneNote(`atlas ${big.size}`);
       });
     };
   }
@@ -789,7 +802,7 @@ export async function loadProducts(
   let budget = TRI_BUDGET;
   let rowsNear = MAX_ROWS_NEAR;
   let rowsNear0 = MAX_ROWS_NEAR;
-  /** Budget squeeze beyond the minimum LOD radii (0 = none, see rebuild). */
+  /** Budget squeeze beyond the minimum LOD radii (0 = none, 1-3 see rebuild). */
   let squeeze = 0;
   let near = NEAR0;
   let mid = MID0;
@@ -816,21 +829,24 @@ export async function loadProducts(
     const cam = camera.getWorldPosition(tmpV);
     for (const k of kinds) for (const l of k.lods) l.reset();
     impLayer.reset();
+    // squeeze 3: produce piles beyond 12 m dropped, card-less far packs (trays, flat packs) front row only
+    const produceFar = squeeze >= 3 ? 12 : PRODUCE_FAR;
+    const farRows = squeeze >= 3 ? 1 : 3;
     for (const b of blocks) {
       const dist = cam.distanceTo(b.center);
       if (b.produce) {
-        if (dist > PRODUCE_FAR || !visible(b, dist)) continue;
+        if (dist > produceFar || !visible(b, dist)) continue;
         const layer = kinds[b.kind]!.lods[dist < near ? 0 : 1];
         for (let i = b.u0; i < b.u1; i++) layer.push(units.mats, units.data, i);
         continue;
       }
       if (dist >= mid) {
         if (b.impostor >= 0) impLayer.push(impMats, impData, b.impostor);
-        else if (dist < PRODUCE_FAR && visible(b, dist)) {
-          // low/flat packs on tilted racks: no card (it would be a sliver); front row as LOD1 mesh
+        else if (dist < produceFar && visible(b, dist)) {
+          // low/flat packs on tilted racks: no card (it would be a sliver); front rows as LOD1 mesh
           const l1 = kinds[b.kind]!.lods[1];
           for (let i = b.u0; i < b.u1; i++)
-            if (units.row[i]! < 3) l1.push(units.mats, units.data, i);
+            if (units.row[i]! < farRows) l1.push(units.mats, units.data, i);
         }
         continue;
       }
@@ -861,8 +877,8 @@ export async function loadProducts(
         near = Math.max(nearMin, near * 0.88);
         mid = Math.max(midMin, mid * 0.9);
       } else if (rowsNear > 1) rowsNear--;
-      else if (squeeze < 2) squeeze++;
-      else if (mid > 1.6) mid = Math.max(1.6, mid * 0.85); // squeeze 3: far cards come closer
+      else if (squeeze < 3) squeeze++;
+      else if (mid > 1.6) mid = Math.max(1.6, mid * 0.85); // then far cards come closer
       else return finishRebuild();
       dirty = true;
     } else if (productTris < budget * 0.6) {
@@ -894,11 +910,19 @@ export async function loadProducts(
     }
   });
   rebuild();
+  let tierNow: keyof typeof TIERS = 'high';
+  const updateBudget = (): void => {
+    budget = Math.max(60_000, Math.min(TRI_BUDGET * density ** 1.5, FRAME_TRIS[tierNow] - storeTris - FRAME_MARGIN));
+    dirty = true;
+  };
+  onStoreTris = updateBudget;
+  updateBudget();
   onTierApplied((tier) => {
+    tierNow = tier;
     density = TIERS[tier].density;
     near0 = NEAR0 * Math.sqrt(density);
     mid0 = MID0 * density;
-    budget = TRI_BUDGET * density ** 1.5;
+    updateBudget();
     rowsNear0 = Math.max(2, Math.round(MAX_ROWS_NEAR * density));
     rowsNear = rowsNear0;
     near = Math.min(near, near0);

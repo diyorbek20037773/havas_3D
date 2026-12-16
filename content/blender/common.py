@@ -133,3 +133,41 @@ def layout_to_blender(p):
 def blender_to_layout(p):
     x, y, z = p
     return (x, z, -y)
+
+
+def write_float_image(path: str, rgb) -> None:
+    """Write a scene-linear float array (H, W, 3|4; row 0 = image TOP) to .exr (float32, ZIP) or .hdr, unchanged.
+
+    Do not use bpy Image.save() for float data: Blender 5.x applies the sRGB OETF to generated float
+    buffers on save (0.5 is written as 0.735, 4.0 as 1.82), which lifted and desaturated every lightmap
+    and the store HDR (cooler, flatter than the Cycles frames). OpenImageIO ships with Blender."""
+    import numpy as np
+    import OpenImageIO as oiio
+
+    a = np.ascontiguousarray(np.asarray(rgb, dtype=np.float32))
+    h, w, c = a.shape
+    if path.lower().endswith(".hdr"):
+        a = np.ascontiguousarray(a[..., :3])
+        c = 3
+    spec = oiio.ImageSpec(w, h, c, oiio.FLOAT)
+    if path.lower().endswith(".exr"):
+        spec.attribute("compression", "zip")
+    out = oiio.ImageOutput.create(path)
+    if out is None or not out.open(path, spec):
+        raise RuntimeError(f"cannot write {path}: {oiio.geterror()}")
+    out.write_image(a)
+    out.close()
+
+
+def read_float_image(path: str):
+    """Read .exr/.hdr as float32 (H, W, C), row 0 = image top, values as stored."""
+    import numpy as np
+    import OpenImageIO as oiio
+
+    inp = oiio.ImageInput.open(path)
+    if inp is None:
+        raise RuntimeError(f"cannot read {path}: {oiio.geterror()}")
+    spec = inp.spec()
+    a = np.asarray(inp.read_image(0, 0, 0, spec.nchannels, oiio.FLOAT), dtype=np.float32).reshape(spec.height, spec.width, spec.nchannels)
+    inp.close()
+    return a

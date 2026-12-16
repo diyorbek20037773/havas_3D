@@ -1,10 +1,11 @@
 {
  "generatedBy": "content/blender/export_gltf.py",
  "glb": "store.glb",
+ "detail": "store_detail.glb",
  "lightmaps": {
   "arch": {
    "size": 2048,
-   "scale": 1.58151,
+   "scale": 2.56747,
    "files": {
     "full": "lm_arch.webp",
     "half": "lm_arch_half.webp"
@@ -13,7 +14,7 @@
   },
   "fix": {
    "size": 4096,
-   "scale": 1.86923,
+   "scale": 3.7128,
    "files": {
     "full": "lm_fix.webp",
     "half": "lm_fix_half.webp"
@@ -22,7 +23,7 @@
   },
   "ext": {
    "size": 1024,
-   "scale": 1.56199,
+   "scale": 2.43511,
    "files": {
     "full": "lm_ext.webp"
    },

@@ -3,7 +3,7 @@
 // app downloads an image instead of drawing ~500 tiles of type at runtime (CLAUDE.md §15 load time).
 //
 // Opens apps/web/src/products/labels/bake.html in headless Chrome (same generator as the runtime,
-// same OFL fonts) and writes apps/web/public/assets/labels/{atlas-4096.webp, atlas-2048.webp, atlas.json}.
+// same OFL fonts) and writes apps/web/public/assets/labels/{atlas-4096.webp, atlas-2048.webp, atlas-1024.webp, atlas.json}.
 // Re-run after catalog/promo/planogram/label changes; the runtime detects a stale bake by hash
 // and falls back to drawing (or force that with ?labels=runtime).
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -40,7 +40,7 @@ try {
     inputsHash: res.inputsHash,
     size: res.size,
     density: Math.round(res.density),
-    images: { 4096: 'atlas-4096.webp', 2048: 'atlas-2048.webp' },
+    images: { 4096: 'atlas-4096.webp', 2048: 'atlas-2048.webp', 1024: 'atlas-1024.webp' },
     entries: res.entries,
   };
   writeFileSync(join(OUT, 'atlas.json'), JSON.stringify(meta) + '\n');

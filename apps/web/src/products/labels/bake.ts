@@ -58,6 +58,14 @@ async function bake(): Promise<BakeResult> {
   images['atlas-2048.webp'] = await toBase64(
     await half.convertToBlob({ type: 'image/webp', quality: q }),
   );
+  // first-load atlas (gates "ready" on 4G: ~0.15 MB); the 2048/4096 replace it after entry
+  const quarter = new OffscreenCanvas(1024, 1024);
+  const qc = quarter.getContext('2d')!;
+  qc.imageSmoothingQuality = 'high';
+  qc.drawImage(half, 0, 0, 1024, 1024);
+  images['atlas-1024.webp'] = await toBase64(
+    await quarter.convertToBlob({ type: 'image/webp', quality: q }),
+  );
   const entries: BakeResult['entries'] = {};
   for (const [id, e] of atlas.entries)
     entries[id] = { label: e.label, impostor: e.impostor, tag: e.tag };

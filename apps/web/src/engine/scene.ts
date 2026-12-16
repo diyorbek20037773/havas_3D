@@ -16,10 +16,12 @@ import type { BackendName } from './renderer';
 
 export const EYE_HEIGHT = 1.65;
 export const FOV = 68;
-/** Exposure for the baked (Cycles-lit) store, calibrated on the 5 QA views against the Blender test renders
- *  (qa/renders/stage2, AgX -0.3 EV) with the Blender-matched AgX of post (agx.ts): walls, floor and ceiling
- *  patches land within ~0.05 display of the Cycles frames at 0.81 * 0.65. */
-export const BAKED_EXPOSURE = 0.53;
+/** Exposure for the baked (Cycles-lit) store: the Blender test renders' camera exposure (qa/renders/stage2,
+ *  AgX -0.3 EV = 0.81), unchanged. Lightmaps, probes and the store HDR are now scene-linear end to end
+ *  (export writes floats with OpenImageIO; bpy Image.save() had sRGB-encoded them, which needed 0.53 and
+ *  read cool and flat). With the Blender-matched AgX (post/agx.ts) the 5 QA views land within ~0.03
+ *  display and ~3 % R/B of the Cycles frames. */
+export const BAKED_EXPOSURE = 0.81;
 
 export function createEmptyScene(): { scene: Scene; camera: PerspectiveCamera } {
   const scene = new Scene();

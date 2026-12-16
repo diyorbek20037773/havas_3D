@@ -7,7 +7,7 @@
 import { CanvasTexture, SRGBColorSpace, Texture } from 'three/webgpu';
 import { ATLAS_ACCENT, atlasColors, type Prepared } from '../atlasInputs';
 import { buildAtlas, type AtlasEntry, type UVRect } from './atlas';
-import { ATLAS_BASE as BASE, preloadAtlas } from './preload';
+import { ATLAS_BASE as BASE, FIRST_ATLAS, preloadAtlas } from './preload';
 
 export interface LoadedAtlas {
   tex: Texture;
@@ -15,8 +15,9 @@ export interface LoadedAtlas {
   size: number;
   density: number;
   source: 'baked' | 'runtime';
-  /** Desktop only: fetches the full-resolution bake and resolves with its texture (null if none). */
-  upgrade: (() => Promise<Texture | null>) | null;
+  /** Fetches the after-entry atlas: `full` = the 4096 bake (desktop, not on the low tier), else 2048;
+   *  resolves with its texture and size (null if none). */
+  upgrade: ((full: boolean) => Promise<{ tex: Texture; size: number } | null>) | null;
   canvas: OffscreenCanvas | HTMLCanvasElement | null;
 }
 
@@ -63,17 +64,27 @@ async function loadBaked(prep: Prepared, mobile: boolean): Promise<LoadedAtlas |
     if (!e) return null;
     entries.set(p.id, { label: e.label as UVRect | null, impostor: e.impostor as UVRect, tag: e.tag as UVRect });
   }
-  const small = j.images['2048'];
-  const big = j.images['4096'];
-  if (!small) return null;
-  const tex = await fetchTexture(BASE + small, small === 'atlas-2048.webp' ? pre?.small : undefined);
+  // §15: the 1024 downscale gates "ready" (0.15 MB on 4G); after entry 2048 (phones) or 4096 (desktop)
+  const first = j.images['1024'] ?? j.images['2048'];
+  if (!first) return null;
+  const after = (full: boolean): [string, number] | null => {
+    const f = full && !mobile && j.images['4096'];
+    if (f) return [f, 4096];
+    const m = j.images['2048'];
+    return m && m !== first ? [m, 2048] : null;
+  };
+  const tex = await fetchTexture(BASE + first, first === FIRST_ATLAS ? pre?.small : undefined);
+  const size = first === j.images['1024'] ? 1024 : 2048;
   return {
     tex,
     entries,
-    size: 2048,
-    density: (j.density * 2048) / j.size,
+    size,
+    density: (j.density * size) / j.size,
     source: 'baked',
-    upgrade: !mobile && big ? () => fetchTexture(BASE + big).catch(() => null) : null,
+    upgrade: (full) => {
+      const a = after(full);
+      return a ? fetchTexture(BASE + a[0]).then((tex) => ({ tex, size: a[1] }), () => null) : Promise.resolve(null);
+    },
     canvas: null,
   };
 }

@@ -47,6 +47,11 @@ ATLAS_SIZE = {"arch": 2048, "fix": 4096, "ext": 1024}
 # islands are smoothed by the denoiser; arch (floor/ceiling/walls, large smooth gradients) gets the full count
 SAMPLE_SCALE = {"arch": 1.0, "fix": 1.0, "ext": 0.5}  # fix at 0.5 (16 spp) left denoiser streaks on panels
 MARGIN_PX = 6
+# Large flat panels lit at grazing angles from the LED lines (hanging signs) stay noisy at the atlas
+# sample count; on their long, thin islands the denoiser turns that noise into streaks across the sign.
+# They are re-baked at REFINE_SCALE x the samples (only their texels: cheap) before the atlas is denoised.
+REFINE = {"fix": ("FIX__sign_panel", "FIX__sign_accent", "FIX__banner_yellow")}
+REFINE_SCALE = 16
 ENV_POS = (0.3, 1.65, 4.6)  # main cross aisle, eye height
 PROBE_STEP = (0.4, 0.4, 0.5)
 PROBE_Y = (0.3, 0.7, 1.1, 1.5, 1.9)
@@ -433,6 +438,51 @@ def bake(objs, img, margin, uv_layer="Lightmap"):
     return round(time.time() - t0, 1)
 
 
+def refine_islands(objs, raw_path, size, samples):
+    """Re-bakes `objs` (already in the atlas) at `samples` into a scratch image and pastes their texels
+    (island interiors + half the packing margin) over the raw atlas at `raw_path`. Returns the texel mask
+    (for paste_refined after the denoiser) and the bake seconds."""
+    if not objs:
+        return None, 0.0
+    sc = bpy.context.scene
+    keep = sc.cycles.samples
+    sc.cycles.samples = samples
+    img = bpy.data.images.new("LM_refine", size, size, alpha=True, float_buffer=True)
+    img.generated_color = (0.0, 0.0, 0.0, 0.0)
+    dt = bake(objs, img, MARGIN_PX // 2)
+    sc.cycles.samples = keep
+    new = image_to_np(img)[::-1]  # top-down like the EXR
+    bpy.data.images.remove(img)
+    clear_bake_nodes()
+    atlas = C.read_float_image(raw_path)
+    mask = new[..., 3] > 0.5
+    if mask.mean() > 0.25:  # bake must leave untouched texels at alpha 0; never paste a whole atlas
+        raise SystemExit(f"refine: {mask.mean():.0%} of the atlas marked as baked; alpha mask unusable")
+    atlas[mask, :3] = new[mask, :3]
+    C.write_float_image(raw_path, atlas)
+    log(f"refined {[o.name for o in objs]}: {int(mask.sum())} texels at {samples} spp in {dt}s")
+    return mask, dt
+
+
+def paste_refined(den_path, raw_path, mask):
+    """OIDN (image only, no albedo/normal guides) turns the residual noise of long, thin islands into
+    streaks along them. The refined texels are already clean enough: put them back over the denoised
+    atlas with a 3x3 box filter restricted to the refined mask (no bleeding from neighbour islands)."""
+    if mask is None:
+        return
+    raw = C.read_float_image(raw_path)[..., :3]
+    den = C.read_float_image(den_path)
+    m = mask.astype(np.float32)
+
+    def box(a):
+        p = np.pad(a, [(1, 1), (1, 1)] + [(0, 0)] * (a.ndim - 2))
+        return sum(p[1 + dy:p.shape[0] - 1 + dy, 1 + dx:p.shape[1] - 1 + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+
+    smooth = box(raw * m[..., None]) / np.maximum(box(m), 1e-6)[..., None]
+    den[mask, :3] = smooth[mask]
+    C.write_float_image(den_path, den)
+
+
 def image_to_np(img):
     w, h = img.size
     a = np.empty(w * h * 4, np.float32)
@@ -441,9 +491,8 @@ def image_to_np(img):
 
 
 def save_exr(img, path):
-    img.filepath_raw = path
-    img.file_format = "OPEN_EXR"
-    img.save()
+    """Linear float32 EXR, bit-exact (see C.write_float_image: bpy Image.save() sRGB-encodes float buffers)."""
+    C.write_float_image(path, image_to_np(img)[::-1])
 
 
 def denoise_exr(src, dst, size_xy):
@@ -769,7 +818,15 @@ def main():
             dt = bake(group, img, MARGIN_PX + 2)
             raw = os.path.join(OUT, f"{name}_raw.exr")
             save_exr(img, raw)
+            refine = [o for o in group if o.name in REFINE.get(name, ())]
+            rmask, rdt = refine_islands(refine, raw, sz, sc.cycles.samples * REFINE_SCALE)
+            dt += rdt
             den = denoise_exr(raw, os.path.join(OUT, f"{name}.exr"), (sz, sz))
+            if rmask is not None:
+                bpy.data.images.remove(den)
+                paste_refined(os.path.join(OUT, f"{name}.exr"), raw, rmask)
+                den = bpy.data.images.load(os.path.join(OUT, f"{name}.exr"), check_existing=False)
+                den.colorspace_settings.name = "Non-Color"
             a = image_to_np(den)[..., :3]
             lum = 0.2126 * a[..., 0] + 0.7152 * a[..., 1] + 0.0722 * a[..., 2]
             nz = lum[lum > 1e-4]

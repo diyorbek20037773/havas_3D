@@ -4,6 +4,9 @@ import { defineConfig, devices } from '@playwright/test';
 // PW_CHANNEL (default "chrome") uses the installed Google Chrome; set PW_CHANNEL= to use
 // Playwright's bundled Chromium (`npx playwright install chromium`).
 const channel = (process.env.PW_CHANNEL ?? 'chrome') || undefined;
+// E2E_PORT lets e2e run when another dev server already holds 5173.
+const port = process.env.E2E_PORT ?? '5173';
+const baseURL = `https://localhost:${port}`;
 const launchOptions = {
   args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--ignore-gpu-blocklist'],
 };
@@ -16,13 +19,16 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   use: {
-    baseURL: 'https://localhost:5173',
+    baseURL,
     ignoreHTTPSErrors: true,
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: 'npm run dev',
-    url: 'https://localhost:5173',
+    command:
+      port === '5173'
+        ? 'npm run dev'
+        : `npx concurrently -k -n web,api "npm run dev -w apps/web -- --port ${port}" "npm run dev:api"`,
+    url: baseURL,
     ignoreHTTPSErrors: true,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

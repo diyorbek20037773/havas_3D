@@ -16,8 +16,9 @@
 //   render     Blender: render_test.py   -> qa/renders/stage2/*.png
 //   bake       Blender: bake_lightmaps.py (lighting.py rig, UV2, Cycles bake + OIDN, probes, store HDR)
 //              -> content/build/store_lit.blend + content/build/lightmaps/   [--size 4096] [--samples 384]
-//   export     Blender: export_gltf.py   -> content/build/web/ (store_raw.glb, lm_*.webp, manifest)
-//   optimize   gltf-transform (meshopt, WebP textures <= 1024) -> apps/web/public/assets/store/
+//   export     Blender: export_gltf.py   -> content/build/web/ (store_raw.glb, store_detail_raw.glb, lm_*.webp, manifest)
+//   optimize   gltf-transform (WebP textures 512 core / 1024 detail, meshopt with 16-bit UVs)
+//              -> apps/web/public/assets/store/ (store.glb, store_detail.glb, ...)
 // Lighting (lighting.py) is applied inside render and bake, so both always use the same rig.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -254,28 +255,46 @@ function writeCameras(L) {
   log(`wrote ${relative(ROOT, CAMERAS)} (${views.length} views)`);
 }
 
+function gt(args, what) {
+  const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+  log(`gltf-transform ${args.join(' ')}`);
+  const r = spawnSync(npx, ['-y', GLTF_TRANSFORM, ...args], { stdio: 'inherit', cwd: ROOT, shell: process.platform === 'win32' });
+  if (r.status !== 0) fail(`gltf-transform ${what} failed`);
+}
+
+// store.glb (core: gates "ready") and store_detail.glb (signs, chiller interiors, props: streamed after entry).
+// No simplified variant: every baked mesh is cut along lightmap-UV seams (the meshopt simplifier keeps
+// them, -1 %), so the low tier saves triangles on the products instead (products/productWorld.ts).
+const STORE_PARTS = [
+  { src: 'store_raw.glb', out: 'store', textureSize: 512 },
+  { src: 'store_detail_raw.glb', out: 'store_detail', textureSize: 1024 },
+];
+
 function optimize() {
   const src = join(BUILD, 'web');
   if (!existsSync(join(src, 'store_raw.glb'))) fail('content/build/web/store_raw.glb missing; run the export step first');
   mkdirSync(WEB_ASSETS, { recursive: true });
-  const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-  // roughness/normal maps at 512 (tiling detail, 1-2 mm/px on the floor): -40 % glb, gzip 7.0 -> 4.3 MB
-  const half = join(src, 'store_raw_detail512.glb');
-  const rs = spawnSync(npx, ['-y', GLTF_TRANSFORM, 'resize', join(src, 'store_raw.glb'), half, '--width', '512', '--height', '512', '--pattern', '*_{rough,normal}*'],
-    { stdio: 'inherit', cwd: ROOT, shell: process.platform === 'win32' });
-  if (rs.status !== 0) fail('gltf-transform resize failed');
-  const args = ['-y', GLTF_TRANSFORM, 'optimize', half, join(WEB_ASSETS, 'store.glb'),
-    '--compress', 'meshopt', '--texture-compress', 'webp', '--texture-size', String(opts['texture-size'] ?? 1024),
-    // keep one mesh per (atlas, material): joining would merge meshes of different lightmap atlases
-    '--join', 'false', '--instance', 'false', '--flatten', 'false', '--palette', 'false', '--simplify', 'false', '--prune-solid-textures', 'false',
-    // TEXCOORD_1 (lightmap UV) is not referenced by any glTF material: keep it
-    '--prune-attributes', 'false'];
-  log(`gltf-transform ${args.slice(2).join(' ')}`);
-  const r = spawnSync(npx, args, { stdio: 'inherit', cwd: ROOT, shell: process.platform === 'win32' });
-  if (r.status !== 0) fail('gltf-transform optimize failed');
-  let total = statSync(join(WEB_ASSETS, 'store.glb')).size;
+  let total = 0;
+  for (const part of STORE_PARTS) {
+    const raw = join(src, part.src);
+    if (!existsSync(raw)) fail(`content/build/web/${part.src} missing; run the export step first`);
+    // roughness/normal maps at 512 (tiling detail, 1-2 mm/px on the floor)
+    const half = join(src, `${part.out}_tmp_resized.glb`);
+    gt(['resize', raw, half, '--width', '512', '--height', '512', '--pattern', '*_{rough,normal}*'], 'resize');
+    const opt = join(src, `${part.out}_tmp_opt.glb`);
+    gt(['optimize', half, opt, '--compress', 'false', '--texture-compress', 'webp', '--texture-size', String(opts['texture-size'] ?? part.textureSize),
+      // keep one mesh per (atlas, material): joining would merge meshes of different lightmap atlases
+      '--join', 'false', '--instance', 'false', '--flatten', 'false', '--palette', 'false', '--simplify', 'false', '--prune-solid-textures', 'false',
+      // TEXCOORD_1 (lightmap UV) is not referenced by any glTF material: keep it
+      '--prune-attributes', 'false'], 'optimize');
+    // 16-bit UVs: TEXCOORD_1 addresses a 4096 lightmap atlas (12 bit = 1 texel steps -> seams/streaks);
+    // TEXCOORD_0 is [0,1]-normalised by export_gltf.py so it quantizes too
+    const q = ['--level', 'high', '--quantize-texcoord', '16', '--quantize-position', '14', '--quantize-normal', '10'];
+    gt(['meshopt', opt, join(WEB_ASSETS, `${part.out}.glb`), ...q], 'meshopt');
+    total += statSync(join(WEB_ASSETS, `${part.out}.glb`)).size;
+  }
   for (const f of readdirSync(src)) {
-    if (f.startsWith('store_raw')) continue;
+    if (f.endsWith('.glb')) continue;
     copyFileSync(join(src, f), join(WEB_ASSETS, f));
     total += statSync(join(src, f)).size;
   }

@@ -8,7 +8,7 @@
  * so a pack under a shelf gets the dim shelf underside above it and the lit aisle in front of it.
  * Until probes are loaded (or on the blockout path) `probeWeight` is 0 and the nodes return black.
  */
-import { ClampToEdgeWrapping, Data3DTexture, HalfFloatType, LinearFilter, RGBAFormat, Vector3 } from 'three/webgpu';
+import { ClampToEdgeWrapping, Data3DTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat, Vector3 } from 'three/webgpu';
 import { Fn, float, max, positionWorld, select, texture3D, uniform, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 
@@ -18,6 +18,9 @@ interface ProbeMeta {
   ys: number[];
   dims: [number, number, number];
   faces: string[];
+  /** "log8": uint8 q, value = 2^(lo + q/255*(hi-lo)) (export_gltf.py); absent: float16. */
+  encoding?: 'log8';
+  log2Range?: [number, number];
 }
 
 function blank(): Data3DTexture {
@@ -48,6 +51,15 @@ export const probeIrradiance = Fn(([nWorld]: [Node]) => {
   return max(x.add(y).add(z), vec3(0)).mul(probeWeight).mul(float(1));
 });
 
+/** 8-bit log2 probes -> float16 (the textures filter linearly between probes, so the 4.4 % steps never band). */
+function decodeLog8(q: Uint8Array, [lo, hi]: [number, number]): Uint16Array {
+  const lut = new Uint16Array(256);
+  for (let i = 0; i < 256; i++) lut[i] = DataUtils.toHalfFloat(2 ** (lo + (i / 255) * (hi - lo)));
+  const out = new Uint16Array(q.length);
+  for (let i = 0; i < q.length; i++) out[i] = lut[q[i]!]!;
+  return out;
+}
+
 let loading: Promise<boolean> | null = null;
 
 /** Loads probes.json + probes.bin from `base` and binds them; resolves false when absent. */
@@ -57,7 +69,8 @@ export function loadProbes(base: string): Promise<boolean> {
       const [metaRes, binRes] = await Promise.all([fetch(base + 'probes.json'), fetch(base + 'probes.bin')]);
       if (!metaRes.ok || !binRes.ok) return false;
       const meta = (await metaRes.json()) as ProbeMeta;
-      const half = new Uint16Array(await binRes.arrayBuffer());
+      const buf = await binRes.arrayBuffer();
+      const half = meta.encoding === 'log8' ? decodeLog8(new Uint8Array(buf), meta.log2Range ?? [-12, 4]) : new Uint16Array(buf);
       const [nx, ny, nz] = meta.dims;
       const n = nx * ny * nz;
       if (half.length !== n * 18) throw new Error(`probes.bin: ${half.length} values, expected ${n * 18}`);

@@ -22,7 +22,7 @@ import {
 } from 'three/webgpu';
 import { effect } from '@preact/signals';
 import { addSceneNote, loadMark, setLoadProgress } from '../engine/debugNote';
-import { tierApplied } from '../engine/display';
+import { precompile, tierApplied } from '../engine/display';
 import { autoSelectTier, qualitySource, qualityTier } from '../engine/quality';
 import { camParam, EXTRA_VIEWS, shelfView, yawPitch, type CameraView } from '../engine/views';
 import { bootNav, playerState } from '../nav/world';
@@ -162,20 +162,38 @@ export async function loadStoreWorld(ctx: StoreWorldContext): Promise<void> {
   const productsModP = import('../products/productWorld');
   const prefetchP = Promise.all([productsModP, shelvesP]).then(([m, sf]) => m.prefetchProducts(sf));
   prefetchP.catch(() => undefined); // surfaced where it is awaited
+  const layoutP = getJson<LayoutLite>('/data/store_layout.json');
   const manifest = useBlockout ? null : await fetchStoreManifest();
-  const bakedP = manifest ? loadBakedStore(manifest, (f) => setLoadProgress(0.05 + 0.25 * f, 'store')) : null;
+  // load progress: store download 0.05-0.5, product build + pipeline compile 0.5-0.98 (they overlap)
+  let fStore = 0;
+  let fProducts = 0;
+  const progress = (): void => setLoadProgress(0.05 + 0.45 * fStore + 0.48 * fProducts, fStore < 1 ? 'store' : 'products');
+  const bakedP = manifest ? loadBakedStore(manifest, (f) => ((fStore = f), progress())) : null;
   const probesP = manifest ? loadProbes(STORE_BASE) : Promise.resolve(false);
-  const envP = manifest ? loadStoreEnvironment(renderer, manifest).catch((e: unknown) => (console.warn('store HDR failed', e), null)) : null;
-  const [layout, shelvesFile, store] = await Promise.all([
-    getJson<LayoutLite>('/data/store_layout.json'),
-    shelvesP,
-    bakedP ?? loadBlockout(),
-  ]);
+  const [layout, shelvesFile] = await Promise.all([layoutP, shelvesP]);
+
+  const cam = camParam(location.search);
+  const view = cam ? resolveView(cam, layout, shelvesFile.shelves) : null;
+  if (cam && !view) console.warn(`unknown ?cam=${cam}`);
+  if (view) await applyView(view, camera);
+
+  // the products (CPU unit build + pipeline compile) do not need the store: they build while the store
+  // geometry is still downloading, the shell's compile follows once it is in (§15 "kirish <= 6 s").
+  // The stand-in environment is rendered first: a PMREM render must not interleave with an async compile.
+  storeEnvironment(renderer, scene, layout);
+  const productsP = Promise.all([productsModP, prefetchP, probesP]).then(async ([products, pre]) => {
+    await products.loadProducts({ scene, camera, renderer, shelvesFile }, pre, (f) => ((fProducts = f), progress()));
+    return products;
+  });
+  productsP.catch(() => undefined); // surfaced where it is awaited
+
+  const store = await (bakedP ?? loadBlockout());
   const baked = manifest ? (store as BakedStore) : null;
+  fStore = 1;
+  progress();
   loadMark(baked ? 'store-loaded' : 'blockout-loaded');
-  setLoadProgress(0.3, 'store');
-  // the shell stays out of the scene until its pipelines are compiled (together with the products'),
-  // so the frames rendered behind the entry screen never build shaders synchronously
+  // the shell stays out of the scene until its pipelines are compiled, so the frames rendered behind
+  // the entry screen never build shaders synchronously
   const shell = new Group();
   shell.name = 'store';
   if (baked) {
@@ -183,38 +201,21 @@ export async function loadStoreWorld(ctx: StoreWorldContext): Promise<void> {
     // all store light is baked: no dynamic lights; reflections + background from the Blender HDR
     // the store HDR (reflections only on baked surfaces) is not on the critical path: the grey-box
     // environment stands in until it arrives (§15: store enterable first, the rest in the background)
-    storeEnvironment(renderer, scene, layout);
-    void envP?.then((env) => {
-      if (!env) return;
-      scene.environment = env;
-      scene.environmentIntensity = 1;
-      addSceneNote('store HDR');
-      loadMark('store-hdr');
-    });
     renderer.toneMappingExposure = BAKED_EXPOSURE;
     const hasProbes = await probesP;
     addSceneNote(`baked store (${baked.meshes} meshes, lightmaps${hasProbes ? ', probes' : ''})`);
   } else {
     shell.add((store as Awaited<ReturnType<typeof loadBlockout>>).group, buildAoDecals(shelvesFile, layout.hall));
     lights(scene, layout);
-    storeEnvironment(renderer, scene, layout);
     addSceneNote('blockout (temporary, no lightmaps)');
   }
   loadMark('env');
-
-  const cam = camParam(location.search);
-  const view = cam ? resolveView(cam, layout, shelvesFile.shelves) : null;
-  if (cam && !view) console.warn(`unknown ?cam=${cam}`);
-  if (view) await applyView(view, camera);
-
-  const [products, pre] = await Promise.all([productsModP, prefetchP]);
-  setLoadProgress(0.4, 'products');
-  await products.loadProducts(
-    { scene, camera, renderer, shelvesFile },
-    pre,
-    (f) => setLoadProgress(0.4 + 0.58 * f, 'products'),
-    shell,
-  );
+  // one compile at a time (a pass's render target stays bound between the chunks of an async compile)
+  const products = await productsP;
+  await precompile(shell);
+  scene.add(shell);
+  loadMark('store-compiled');
+  if (baked) products.setStoreTriangles(baked.triangles);
   loadMark('products-done');
   addSceneNote('products');
   if (!baked) {
@@ -233,6 +234,26 @@ export async function loadStoreWorld(ctx: StoreWorldContext): Promise<void> {
     (window as unknown as { __havas?: unknown }).__havas = { scene, renderer, camera };
   setLoadProgress(1, 'ready');
   document.documentElement.dataset.storeReady = '1';
+  // §15: enterable first; then the rest in the background, one download at a time so it does not
+  // compete with the first frames: store detail (signs, chiller interiors, props), then the store HDR
+  if (baked && manifest)
+    void (async () => {
+      try {
+        const tris = await baked.loadDetail((root) => precompile(root));
+        products.setStoreTriangles(baked.triangles);
+        addSceneNote(`store detail (+${Math.round(tris / 1000)}k tris)`);
+        loadMark('store-detail');
+      } catch (e) {
+        console.warn('store detail failed', e);
+      }
+      const env = await loadStoreEnvironment(renderer, manifest).catch((e: unknown) => (console.warn('store HDR failed', e), null));
+      if (env) {
+        scene.environment = env;
+        scene.environmentIntensity = 1;
+        addSceneNote('store HDR');
+        loadMark('store-hdr');
+      }
+    })();
   // settle the quality tier on the real frame rate, then the extras (full-resolution label atlas and lightmaps)
   void autoSelectTier(tierApplied);
   const stop = effect(() => {
