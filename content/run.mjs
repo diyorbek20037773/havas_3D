@@ -19,6 +19,8 @@
 //   export     Blender: export_gltf.py   -> content/build/web/ (store_raw.glb, store_detail_raw.glb, lm_*.webp, manifest)
 //   optimize   gltf-transform (WebP textures 512 core / 1024 detail, meshopt with 16-bit UVs)
 //              -> apps/web/public/assets/store/ (store.glb, store_detail.glb, ...)
+//   scans      Blender: produce_scans.py (CC0 Poly Haven fruit/veg scans -> low-poly LODs + 512 px albedo/normal/rough
+//              atlas) -> apps/web/public/assets/produce/
 // Lighting (lighting.py) is applied inside render and bake, so both always use the same rig.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -32,8 +34,8 @@ const BUILD = join(CONTENT, 'build');
 const LAYOUT = join(CONTENT, 'layout', 'store_layout.json');
 const CAMERAS = join(ROOT, 'qa', 'cameras.json');
 const WEB_DATA = join(ROOT, 'apps', 'web', 'public', 'data');
-const ALL = ['validate', 'sync', 'planogram', 'labels', 'cameras', 'textures', 'build', 'materials', 'render', 'bake', 'export', 'optimize'];
-const NEEDS_BLENDER = new Set(['build', 'materials', 'render', 'bake', 'export']);
+const ALL = ['validate', 'sync', 'planogram', 'labels', 'cameras', 'textures', 'build', 'materials', 'render', 'bake', 'export', 'optimize', 'scans'];
+const NEEDS_BLENDER = new Set(['build', 'materials', 'render', 'bake', 'export', 'scans']);
 // pinned; fetched into the npx cache (TODO: move to root devDependencies, see the stage 3 report)
 const GLTF_TRANSFORM = '@gltf-transform/cli@4.5.1';
 const WEB_ASSETS = join(ROOT, 'apps', 'web', 'public', 'assets', 'store');
@@ -366,6 +368,7 @@ for (const step of run) {
     blender(bin, join(BUILD, 'store.blend'), 'bake_lightmaps.py', [...pass('size'), ...pass('samples'), ...pass('probe-samples'), ...pass('steps'), ...pass('atlases'), '--out', join(BUILD, 'store_lit.blend')]);
   else if (step === 'export') blender(bin, join(BUILD, 'store_lit.blend'), 'export_gltf.py', ['--out-dir', join(BUILD, 'web')]);
   else if (step === 'optimize') optimize();
+  else if (step === 'scans') blender(bin, null, 'produce_scans.py', [...pass('cpu')]);
   else if (step === 'render') {
     // one Blender process per view with a hard wall-clock timeout (Cycles' own time limit + scene load + denoise)
     const views = String(opts.views && opts.views !== true ? opts.views : 'entrance,produce,dairy,aisle,checkout').split(',');

@@ -56,10 +56,13 @@ import {
   opaqueMaterial,
   produceDetail,
   produceMaterial,
+  scanProduceMaterial,
   setAtlasTexture,
+  setScanTextures,
   tagMaterial,
 } from './materials';
-import { moundColor, PRODUCE, tintRGB, vnoise, type ProduceMesh } from './produce';
+import { moundColor, PRODUCE, tintRGB, vnoise, type ProduceLod, type ProduceMesh } from './produce';
+import { fitToSize, loadProduceScans, type ProduceScans } from './produceScans';
 import type { CatalogProduct, PromoLite } from './types';
 import { fetchJson } from '../data/fetchJson';
 
@@ -140,7 +143,8 @@ function produceGeometry(m: ProduceMesh): BufferGeometry {
   g.setAttribute('position', new BufferAttribute(new Float32Array(m.pos), 3));
   g.setAttribute('color', new BufferAttribute(new Float32Array(m.col), 4));
   g.setIndex(new BufferAttribute(new Uint16Array(m.idx), 1));
-  g.computeVertexNormals();
+  if (m.nor && m.nor.length === m.pos.length) g.setAttribute('normal', new BufferAttribute(new Float32Array(m.nor), 3));
+  else g.computeVertexNormals();
   return g;
 }
 
@@ -268,9 +272,12 @@ function growUnits(u: Units, need: number): void {
 export interface ProductPrefetch {
   prep: Prepared;
   atlas: LoadedAtlas;
+  /** Photoscanned produce meshes + atlas (null: procedural produce only). */
+  scans: ProduceScans | null;
 }
 
 export async function prefetchProducts(shelvesFile: ShelvesFile): Promise<ProductPrefetch> {
+  const scansP = loadProduceScans();
   const [catalog, planogram, promoFile] = await Promise.all([
     getJson<{ products: CatalogProduct[] }>('/data/catalog.json'),
     getJson<PlanogramFile>('/data/planogram.json'),
@@ -284,9 +291,9 @@ export async function prefetchProducts(shelvesFile: ShelvesFile): Promise<Produc
     typeof navigator !== 'undefined' &&
     navigator.maxTouchPoints > 0 &&
     Math.min(screen.width, screen.height) < 900;
-  const atlas = await loadAtlas(prep, mobile);
+  const [atlas, scans] = await Promise.all([loadAtlas(prep, mobile), scansP]);
   loadMark(`atlas-${atlas.source}`);
-  return { prep, atlas };
+  return { prep, atlas, scans };
 }
 
 let afterReadyTask: (() => void) | null = null;
@@ -306,7 +313,7 @@ export async function loadProducts(
   extraIn?: Object3D | Promise<Object3D>,
 ): Promise<void> {
   const { scene, camera, shelvesFile } = ctx;
-  const { prep, atlas } = pre ?? (await prefetchProducts(shelvesFile));
+  const { prep, atlas, scans } = pre ?? (await prefetchProducts(shelvesFile));
   const { products, index, used, refSize, placed } = prep;
   const binsByKey = new Map(shelvesFile.bins.map((b) => [`${b.shelf}/${b.level}/${b.slot}`, b]));
   const tex = atlas.tex;
@@ -323,7 +330,8 @@ export async function loadProducts(
       (unitTotals.get(k) ?? 0) + s.item.facings * s.item.depth * (s.item.stack ?? 1),
     );
   }
-  const prodMat = produceMaterial();
+  const prodMat = produceMaterial(scans?.albedo ?? null, scans?.cols, scans?.rows);
+  const scanMat = scans ? scanProduceMaterial(scans.albedo, scans.nr) : null;
   const producePending: { kind: number; k: string; shape: (typeof PRODUCE)[string]; sz: V3 }[] = [];
   for (const [k, ps] of used) {
     const total = unitTotals.get(k) ?? 0;
@@ -430,6 +438,8 @@ export async function loadProducts(
       const shape = PRODUCE[pk.slice(2)]!;
       const bin = binsByKey.get(`${slot.shelfId}/${slot.level}/${slot.slot}`);
       const tints = shape.tints.map((t) => tintRGB(t));
+      // procedural types borrow a photoscan's skin (iBody.w = atlas tile + 1; 0 = none)
+      const skinTile = shape.skinScan && scans ? (scans.tiles.get(shape.skinScan) ?? -1) + 1 : 0;
       const sk = shape.skin;
       // surfY: world height of the pile surface over this piece, invH: 1 / piece height; the material
       // darkens what lies below the surface (light inside a pile only leaks through the gaps)
@@ -451,7 +461,7 @@ export async function loadProducts(
           t[0] * b * (1 + hue),
           t[1] * b,
           t[2] * b * (1 - hue),
-          1,
+          skinTile,
           Math.min(1, shade),
           r() * 100,
           occl,
@@ -525,7 +535,7 @@ export async function loadProducts(
           // pieces along the crate walls sit lower than the rim and in the walls' shade
           const wall = Math.min(BW / 2 - Math.abs(x), BD / 2 - Math.abs(z));
           const shade = 0.7 + 0.3 * Math.min(1, wall / (Math.min(fx, fz) * 1.2)) + lift * 0.1;
-          pushUnit(C.clone().multiply(itemLocal(x, y, z, rnd, tilt)), unitData(rnd, 1, surf, 1 / ih, shade), 0, false, bi);
+          pushUnit(C.clone().multiply(itemLocal(x, y, z, rnd, tilt + (shape.tumble ?? 0))), unitData(rnd, 1, surf, 1 / ih, shade), 0, false, bi);
         };
         for (let iz = 0; iz < nz; iz++) {
           const stag = iz % 2 ? 0.5 : 0;
@@ -759,10 +769,15 @@ export async function loadProducts(
   for (const b of blocks) unitsPerKind.set(b.kind, (unitsPerKind.get(b.kind) ?? 0) + b.u1 - b.u0);
   for (const pp of producePending) {
     const n = unitsPerKind.get(pp.kind) ?? 0;
+    // a photoscan of this type (or of its nearest type, recoloured) replaces the procedural mesh
+    const scan = scanMat ? scans!.geos.get(pp.k.slice(2)) : undefined;
+    const geo = (lod: ProduceLod): BufferGeometry =>
+      scan ? fitToSize(scan[lod]!, pp.sz) : produceGeometry(pp.shape.build(pp.sz, lod));
+    const mat = scan ? scanMat! : prodMat;
     kinds[pp.kind]!.lods = [
-      new Layer(produceGeometry(pp.shape.build(pp.sz, 0)), prodMat, Math.max(1, Math.min(n, 4000)), `produce-${pp.k}-lod0`),
-      new Layer(produceGeometry(pp.shape.build(pp.sz, 1)), prodMat, Math.max(1, Math.min(n, 9000)), `produce-${pp.k}-lod1`),
-      new Layer(produceGeometry(pp.shape.build(pp.sz, 2)), prodMat, Math.max(1, Math.min(n, 9000)), `produce-${pp.k}-lod2`),
+      new Layer(geo(0), mat, Math.max(1, Math.min(n, 4000)), `produce-${pp.k}-lod0`),
+      new Layer(geo(1), mat, Math.max(1, Math.min(n, 9000)), `produce-${pp.k}-lod1`),
+      new Layer(geo(2), mat, Math.max(1, Math.min(n, 9000)), `produce-${pp.k}-lod2`),
     ];
   }
   for (const k of kinds) for (const l of k.lods) group.add(l.mesh);
@@ -829,9 +844,20 @@ export async function loadProducts(
   onProgress?.(1);
   if (extra) scene.add(extra);
   scene.add(group);
+  const scanUpgrade = scanMat
+    ? () =>
+        void scans!.upgrade((a, nr) => {
+          const [oa, on] = [scans!.albedo, scans!.nr];
+          setScanTextures(a, nr);
+          window.setTimeout(() => (oa.dispose(), on.dispose()), 2000);
+          loadMark('produce-scans-upgraded');
+        })
+    : null;
+  afterReadyTask = scanUpgrade;
   if (atlas.upgrade) {
     const up = atlas.upgrade;
     afterReadyTask = () => {
+      scanUpgrade?.();
       // the 1024 first-load atlas -> 2048 (phones and the low tier) or the 4096 bake (desktop)
       void up(qualityTier.peek() !== 'low').then((big) => {
         if (!big) return;
@@ -866,7 +892,7 @@ export async function loadProducts(
   let rowsNear0 = MAX_ROWS_NEAR;
   /** Budget squeeze beyond the minimum LOD radii (0 = none, 1-3 see rebuild). */
   let squeeze = 0;
-  /** Last budget resort: produce LOD radii scale (LOD1->2 radius first, down to 0.5; then LOD0->1, to 0.75). */
+  /** Last budget resort: produce LOD radii scale (LOD1->2 radius first, down to 0.5; then LOD0->1, to 0.6). */
   let pMid = 1;
   let pNear = 1;
   let near = NEAR0;
@@ -903,7 +929,7 @@ export async function loadProducts(
         if (dist > produceFar || !visible(b, dist)) continue;
         // produce keeps its anatomy a little further out than packs (piles are seen from above, close)
         const pl = kinds[b.kind]!.lods;
-        const layer = pl[dist < Math.max(near * 1.15, 1.6 * pNear) ? 0 : dist < Math.max(mid, 4.5 * pMid) ? 1 : 2]!;
+        const layer = pl[dist < Math.max(near * 1.15, 1.6) * pNear ? 0 : dist < Math.max(mid, 4.5 * pMid) ? 1 : 2]!;
         for (let i = b.u0; i < b.u1; i++) layer.push(units.mats, units.data, i);
         continue;
       }
@@ -947,7 +973,7 @@ export async function loadProducts(
       else if (squeeze < 3) squeeze++;
       else if (mid > 1.6) mid = Math.max(1.6, mid * 0.85); // then far cards come closer
       else if (pMid > 0.5) pMid = Math.max(0.5, pMid * 0.85); // then produce piles drop to lighter LODs
-      else if (pNear > 0.75) pNear = Math.max(0.75, pNear * 0.9);
+      else if (pNear > 0.6) pNear = Math.max(0.6, pNear * 0.9);
       else return finishRebuild();
       dirty = true;
     } else if (productTris < budget * 0.6) {

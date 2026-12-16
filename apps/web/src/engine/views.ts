@@ -18,6 +18,7 @@ export const EXTRA_VIEWS: Record<string, { shelf: string; dist: number; lookY: n
   bread1m: { shelf: 'BI2', dist: 1.2, lookY: 0.8 },
   drinks1m: { shelf: 'DR8', dist: 1.0, lookY: 1.0 },
   produce1m: { shelf: 'PT1', dist: 1.0, lookY: 0.8 },
+  veg1m: { shelf: 'PT2', dist: 1.0, lookY: 0.8 },
   producewall: { shelf: 'PW2', dist: 1.4, lookY: 0.9 },
 };
 

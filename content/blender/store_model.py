@@ -664,7 +664,7 @@ def build_produce(M: Model):
                     xc = -Lt / 2 + cw / 2 + i * cw + (Lt - ncr * cw) / 2
                     M.bx(xc - cw / 2 + 0.01, xc + cw / 2 - 0.01, ybase, ybase + 2 * cd / 2 * sa, zc - cd / 2, zc - cd / 2 + 0.05, "gondola_dark", bevel=0.002)
                     with M.frame(mul(T(xc, yc, zc), RX(tilt))):
-                        crate(M, cw - 0.006, ch, cd - 0.004)
+                        crate(M, cw - 0.006, ch, cd - 0.004, seed=ti * 97 + tier * 13 + i)
                         M.bins.append({"shelf": f"{p['shelfPrefix']}{ti + 1}", "level": tier + 1, "slot": i + 1,
                                        "m": [[round(v, 5) for v in row] for row in M._stack[-1]],
                                        "floorY": round(-ch / 2 + 0.008, 4), "size": [round(cw - 0.006 - 0.016, 4), round(ch, 4), round(cd - 0.004 - 0.016, 4)]})
@@ -684,14 +684,42 @@ def tilted_level(y, zc, sdep, tilt, z_origin, thick=0.018, lip=0.012):
     return (yf, 0.3, z_origin - zf, sdep - lip - 0.01, (lip + 0.002, 0.02))
 
 
-def crate(M: Model, w, h, d):
-    t = 0.008
-    M.box((0, -h / 2 + t / 2, 0), (w - 2 * t, t, d - 2 * t), "crate_plastic", bevel=0.002)
-    for s in (-1, 1):
-        M.box((s * (w / 2 - t / 2), 0, 0), (t, h, d), "crate_plastic", bevel=0.002)
-    M.box((0, 0, -(d / 2 - t / 2)), (w - 2 * t, h, t), "crate_plastic", bevel=0.002)
+def crate(M: Model, w, h, d, seed=0):
+    """Slatted wooden produce crate (lug box), front at +z: solid back end board, low front board, two side
+    slats per side with a gap, square corner posts and three floor slats with gaps. Every other crate carries
+    a kraft-paper liner (floor + back wall, standing a little proud of the back board). Inner size matches the
+    old solid crate (8 mm walls) so the fruit piles keep their fit."""
+    t, te, post = 0.008, 0.012, 0.018
+    r = (seed * 2654435761) & 0xFFFFFFFF
+    mat = "crate_wood" if (r >> 3) % 3 else "crate_wood_b"
+    jig = lambda k: ((r >> k) % 7 - 3) * 0.0006  # mm-scale hand-assembly irregularity
+    # end boards
+    M.box((0, jig(1), -(d / 2 - te / 2)), (w, h, te), mat, bevel=0.002)
     fh = h * 0.6
-    M.box((0, -h / 2 + fh / 2, d / 2 - t / 2), (w - 2 * t, fh, t), "crate_plastic", bevel=0.002)
+    M.box((0, -h / 2 + fh / 2 + jig(2), d / 2 - te / 2), (w, fh, te), mat, bevel=0.002)
+    # side slats: low + high board, open gap between
+    sh = (h - 0.04) / 2
+    for s_ in (-1, 1):
+        x = s_ * (w / 2 - t / 2)
+        M.box((x, -h / 2 + sh / 2, jig(4)), (t, sh, d - 2 * te), mat, bevel=0.0015)
+        M.box((x, h / 2 - sh / 2 + jig(5) * 0.5, jig(6)), (t, sh, d - 2 * te), mat, bevel=0.0015)
+        for zs in (-1, 1):
+            z = zs * (d / 2 - te - post / 2)
+            ph = h if zs < 0 else max(fh, h - 0.02)
+            M.box((s_ * (w / 2 - t - post / 2), -h / 2 + ph / 2, z), (post, ph, post), mat, bevel=0.002)
+    # floor slats
+    inner = w - 2 * t
+    n, gap = 3, 0.014
+    sw = (inner - (n - 1) * gap) / n
+    for i in range(n):
+        x = -inner / 2 + sw / 2 + i * (sw + gap)
+        M.box((x, -h / 2 + t / 2, 0), (sw, t, d - 2 * te), mat, bevel=0.0015)
+    # kraft liner on every other crate
+    if (r >> 9) & 1:
+        lt = 0.0012
+        M.box((0, -h / 2 + t + lt / 2, 0.006), (inner - 0.006, lt, d - 2 * te - 0.016), "kraft_liner", bevel=0.0004)
+        M.box((0, 0.012, -(d / 2 - te - lt / 2 - 0.0006)), (inner - 0.01, h + 0.006, lt), "kraft_liner", bevel=0.0004,
+              rot=RX(-3))
 
 
 def build_bread_island(M: Model):

@@ -23,6 +23,7 @@ import {
   mix,
   mx_noise_float,
   normalLocal,
+  normalMap,
   normalView,
   normalWorld,
   positionGeometry,
@@ -199,15 +200,107 @@ function bumpFromHeight(h: Node<'float'>, n: Node<'vec3'>): Node<'vec3'> {
 }
 
 /**
+ * Faces turned down / sideways into the pile see the neighbouring pieces, not the ceiling; and the depth
+ * below the pile surface (iMisc.w = its world height over this piece, iCap.z = 1 / piece height) leaves the
+ * lower parts of a piece only the light that leaks down between its neighbours (rule 5).
+ */
+function pileOcclusion(): Node<'float'> {
+  const faceOcc = mix(float(1), smoothstep(-0.7, 0.45, normalWorld.y).mul(0.5).add(0.5), iMisc.z);
+  const depth = iMisc.w.sub(positionWorld.y).mul(iCap.z);
+  const pileOcc = mix(float(1), float(0.22), smoothstep(0.08, 0.7, depth));
+  return faceOcc.mul(pileOcc);
+}
+
+/** Texture nodes of the scanned-produce atlas (swapped from the half- to the full-resolution atlas). */
+const scanNodes: { albedo: TextureNode[]; nr: TextureNode[] } = { albedo: [], nr: [] };
+/** Mip level at which one texel of the scan atlas covers a whole tile (follows the atlas swap). */
+const scanTileLevel = uniform(8);
+let scanCols = 4;
+export function setScanTextures(albedo: Texture, nr: Texture): void {
+  for (const n of scanNodes.albedo) n.value = albedo;
+  for (const n of scanNodes.nr) n.value = nr;
+  const w = (albedo.image as { width?: number } | null)?.width;
+  if (w) scanTileLevel.value = Math.log2(w / scanCols);
+}
+
+/**
+ * Photoscanned produce (rule 7: real skins, not procedural blobs). Albedo, roughness and the normal come
+ * from the CC0 scan atlas (produceScans.ts); the instance adds the tint/value spread, a broad blush, a
+ * slight shape warp, pile occlusion and the analytic LED glints of the procedural material.
+ */
+export function scanProduceMaterial(albedoTex: Texture, nrTex: Texture): MeshStandardNodeMaterial {
+  const m = withEnvDiffuse(new MeshStandardNodeMaterial(), probeWeight.oneMinus());
+  const seed = iMisc.y;
+  const so = vec3(seed.mul(0.731), seed.mul(0.377), seed.mul(0.519));
+  const warp = mx_noise_float(positionGeometry.mul(24).add(so)).mul(iLabel.z).mul(0.3);
+  m.positionNode = positionLocal.add(normalLocal.normalize().mul(warp));
+  const a = texture(albedoTex, uv());
+  const t = texture(nrTex, uv());
+  scanNodes.albedo.push(a as unknown as TextureNode);
+  scanNodes.nr.push(t as unknown as TextureNode);
+  const p = positionGeometry.add(so);
+  const blushN = mx_noise_float(p.mul(9).add(seed.mul(0.13)));
+  const blush = smoothstep(-0.25, 0.45, blushN).sub(0.4).mul(iCap.y).mul(1.2);
+  const blushTint = vec3(float(1).add(blush.mul(0.5)), float(1).add(blush.mul(0.05)), float(1).sub(blush.mul(0.4)));
+  const occ = pileOcclusion();
+  const albedo = a.rgb.mul(iBody.rgb).mul(iMisc.x).mul(max(blushTint, vec3(0.3))).mul(occ);
+  m.colorNode = albedo;
+  // normal x/y in R/G (B holds roughness): rebuild z, repack for normalMap. The mesh stores v = 1 - v_blender
+  // (flipY = false), so the derivative tangent frame's bitangent runs against the bake's +Y: flip green
+  const nxy = t.rg.mul(2).sub(1);
+  const nz = float(1).sub(dot(nxy, nxy)).max(0).sqrt();
+  const nView = normalMap(vec3(t.r, float(1).sub(t.g), nz.mul(0.5).add(0.5)));
+  m.normalNode = nView;
+  const rough = clamp(t.b.add(fract(seed.mul(0.618)).sub(0.5).mul(0.08)), 0.12, 1);
+  m.roughnessNode = rough;
+  m.metalnessNode = float(0);
+  m.aoNode = occ;
+  m.emissiveNode = highlight().add(probeDiffuse(albedo)).add(ledHighlight(nView as Node<'vec3'>, rough, occ));
+  return m;
+}
+
+/**
+ * Luminance ratio (~0.5-1.6) of a photoscan skin tile around the fragment, for procedural produce types
+ * without a scan of their own. Planar projection along the dominant mesh-space axis, mirrored-repeat every
+ * 5 cm (no seams), sampling only the middle of the tile (inside its large UV islands); the tile mean comes
+ * from the mip level where one texel covers the whole tile. 1 where iBody.w = 0.
+ */
+function scanSkin(tex: Texture, cols: number, rows: number): Node<'float'> {
+  scanCols = cols;
+  const tile = iBody.w.sub(1);
+  const col = tile.mod(cols);
+  const row = tile.div(cols).floor();
+  const lw = vec3(0.2126, 0.7152, 0.0722);
+  const at = (pl: Node<'vec2'>) => {
+    const tri = abs(fract(pl.div(0.1)).mul(2).sub(1));
+    const local = vec2(0.3).add(tri.mul(0.4));
+    const n = texture(tex, vec2(col.add(local.x).div(cols), float(1).sub(row.add(local.y).div(rows))));
+    scanNodes.albedo.push(n as unknown as TextureNode);
+    return dot(n.rgb, lw);
+  };
+  // triplanar (blend weights ~ normal^4): no patch seams where the dominant axis changes
+  const w = pow(abs(normalLocal), vec3(4));
+  const ws = w.div(w.x.add(w.y).add(w.z));
+  const pg = positionGeometry;
+  const l = at(pg.zy).mul(ws.x).add(at(pg.xz).mul(ws.y)).add(at(pg.xy).mul(ws.z));
+  const centre = vec2(col.add(0.5).div(cols), float(1).sub(row.add(0.5).div(rows)));
+  scanTileLevel.value = Math.log2(((tex.image as { width?: number } | null)?.width ?? 1024) / cols);
+  const meanL = texture(tex, centre).level(scanTileLevel);
+  scanNodes.albedo.push(meanL as unknown as TextureNode);
+  const ratio = clamp(l.div(max(dot(meanL.rgb, lw), 0.02)), 0.7, 1.35);
+  return select(tile.lessThan(-0.5), float(1), ratio);
+}
+
+/**
  * Loose produce (rule 7): vertex colours x per-instance tint, plus procedural skin from per-instance
  * parameters (produce.ts ProduceSkin):
- *   iLabel = [bump, freq (1/m), warp (m), speck]   iCap = [rough, mottle, -, highlight]
- *   iBody = tint                                   iMisc = [shade, seed, pile occlusion, -]
+ *   iLabel = [bump, freq (1/m), warp (m), speck]   iCap = [rough, mottle, 1 / piece height, highlight]
+ *   iBody = tint                                   iMisc = [shade, seed, pile occlusion, pile surface y]
  * Every unit gets its own low-frequency shape warp (vertex), mottling, spots and micro-normal (pores,
  * lenticels, potato eyes) seeded by the instance, and an occlusion term that darkens the faces turned
  * towards the pile (contact shadow between pieces, rule 5).
  */
-export function produceMaterial(): MeshStandardNodeMaterial {
+export function produceMaterial(scanAlbedo: Texture | null = null, cols = 4, rows = 3): MeshStandardNodeMaterial {
   const m = withEnvDiffuse(new MeshStandardNodeMaterial(), probeWeight.oneMinus());
   const vc = vertexColor();
   const seed = iMisc.y;
@@ -238,21 +331,26 @@ export function produceMaterial(): MeshStandardNodeMaterial {
   const blushN = mx_noise_float(p.mul(9).add(seed.mul(0.13)));
   const blush = smoothstep(-0.25, 0.45, blushN).sub(0.4).mul(iCap.y).mul(1.6);
   const blushTint = vec3(float(1).add(blush.mul(0.55)), float(1).add(blush.mul(0.05)), float(1).sub(blush.mul(0.45)));
-  const albedo0 = vc.rgb.mul(iBody.rgb).mul(vc.a).mul(iMisc.x).mul(clamp(tone, 0.35, 1.6)).mul(max(blushTint, vec3(0.3)));
-  // faces turned down / sideways into the pile see the neighbouring pieces, not the ceiling
-  const faceOcc = mix(float(1), smoothstep(-0.7, 0.45, normalWorld.y).mul(0.5).add(0.5), iMisc.z);
-  // depth below the pile surface (iMisc.w = its world height over this piece, iCap.z = 1 / piece height):
-  // the lower parts of a piece only get the light that leaks down between its neighbours (rule 5)
-  const depth = iMisc.w.sub(positionWorld.y).mul(iCap.z);
-  const pileOcc = mix(float(1), float(0.22), smoothstep(0.08, 0.7, depth));
-  const occ = faceOcc.mul(pileOcc);
+  // real skin structure borrowed from the nearest photoscan (iBody.w = atlas tile + 1, 0 = none): the
+  // tile's luminance relative to its own mean modulates the albedo and feeds the bump
+  const skin = scanAlbedo ? scanSkin(scanAlbedo, cols, rows) : null;
+  const skinK = skin ? skin.mul(0.7).add(0.3) : float(1);
+  const albedo0 = vc.rgb
+    .mul(iBody.rgb)
+    .mul(vc.a)
+    .mul(iMisc.x)
+    .mul(clamp(tone, 0.35, 1.6))
+    .mul(max(blushTint, vec3(0.3)))
+    .mul(skinK);
+  const occ = pileOcclusion();
   const albedo = albedo0.mul(occ);
   m.colorNode = albedo;
   // pores/lenticels: dimples in the height; spots are slightly raised (eyes are sunken)
   // amplitude ~ bump * 0.08 / freq -> peak slope ~ 0.5 * bump, independent of the pore size
   const hFine = fine.mul(0.6).add(spot.mul(sign(speck)).mul(0.4)).mul(fade).mul(float(0.08).div(freq));
   const hCoarse = coarse.mul(fade2).mul(float(0.08 * 0.55).div(freq.mul(0.3)));
-  const h = hFine.add(hCoarse).mul(iLabel.x);
+  const hSkin = skin ? skin.sub(1).mul(0.0012).mul(fade2) : float(0);
+  const h = hFine.add(hCoarse).mul(iLabel.x).add(hSkin);
   const nView = bumpFromHeight(h, normalView);
   m.normalNode = nView;
   // glossier where the skin is smooth, duller on spots; patchy wax (coarse octave); per-instance offset.

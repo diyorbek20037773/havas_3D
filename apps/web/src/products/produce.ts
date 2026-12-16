@@ -16,6 +16,8 @@ export interface ProduceMesh {
   pos: number[];
   col: number[];
   idx: number[];
+  /** Optional explicit normals (one per vertex); computed from the faces when absent. */
+  nor?: number[];
 }
 
 /** Per-type skin parameters for the produce material (see materials.ts produceMaterial). */
@@ -43,6 +45,11 @@ export interface ProduceShape {
   nest?: number;
   /** Per-instance tint palette (sRGB multipliers around 1). */
   tints: string[];
+  /** Photoscanned type whose skin structure this procedural type borrows (produce_scans atlas tile). */
+  skinScan?: string;
+  /** Extra random tilt (radians, full range) of pieces in a crate pile: round produce tumbles in a real
+   * crate, so the stems / necks do not all stand up in rows. */
+  tumble?: number;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -328,6 +335,7 @@ function calyx(m: ProduceMesh, s: V3, o: { n: number; reach: number; width: numb
 
 export const PRODUCE: Record<string, ProduceShape> = {
   apple: {
+    tumble: 0.9,
     rough: 0.3,
     skin: { bump: 0.3, freq: 700, warp: 0.0016, speck: 0.55, mottle: 0.16 },
     tints: ['#ffffff', '#f2e4dc', '#ffe9d0', '#e8d4d0', '#f6eadc'],
@@ -353,6 +361,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   tomato: {
+    tumble: 0.8,
     rough: 0.17,
     skin: { bump: 0.06, freq: 400, warp: 0.0012, speck: 0, mottle: 0.12 },
     tints: ['#ffffff', '#ffe8de', '#f4dcd4', '#fff0e0'],
@@ -377,6 +386,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   orange: {
+    tumble: 0.9,
     rough: 0.36,
     skin: { bump: 0.55, freq: 900, warp: 0.0012, speck: 0.08, mottle: 0.08 },
     tints: ['#ffffff', '#fff0dc', '#ffe4c8', '#f8ecd8'],
@@ -394,6 +404,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   mandarin: {
+    tumble: 0.9,
     rough: 0.36,
     skin: { bump: 0.5, freq: 850, warp: 0.0014, speck: 0.06, mottle: 0.1 },
     tints: ['#ffffff', '#fff0dc', '#ffe6cc'],
@@ -408,6 +419,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   lemon: {
+    tumble: 1.0,
     rough: 0.36,
     skin: { bump: 0.55, freq: 850, warp: 0.0012, speck: 0.05, mottle: 0.1 },
     tints: ['#ffffff', '#f6f6e0', '#fff4d8'],
@@ -441,6 +453,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   pomegranate: {
+    tumble: 0.9,
     rough: 0.45,
     skin: { bump: 0.12, freq: 220, warp: 0.002, speck: 0, mottle: 0.2 },
     tints: ['#ffffff', '#f0dcd4', '#f4e0d0'],
@@ -459,6 +472,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   onion: {
+    tumble: 1.5,
     rough: 0.55,
     skin: { bump: 0.18, freq: 260, warp: 0.0028, speck: 0, mottle: 0.14 },
     tints: ['#ffffff', '#f4e4d0', '#e8d4b8', '#f0dcc0'],
@@ -480,6 +494,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   garlic: {
+    tumble: 1.3,
     rough: 0.66,
     skin: { bump: 0.12, freq: 300, warp: 0.0012, speck: 0, mottle: 0.1 },
     tints: ['#ffffff', '#f4f0ec', '#f0e8e4'],
@@ -498,6 +513,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   potato: {
+    tumble: 0.6,
     rough: 0.9,
     skin: { bump: 0.5, freq: 240, warp: 0.0045, speck: -0.6, mottle: 0.24 },
     tints: ['#ffffff', '#f0e4d4', '#e4d4c0', '#f6ead8', '#ead8c0'],
@@ -511,6 +527,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   beet: {
+    tumble: 1.3,
     rough: 0.72,
     skin: { bump: 0.3, freq: 260, warp: 0.003, speck: -0.15, mottle: 0.18 },
     tints: ['#ffffff', '#f0e0e0', '#e8d8d8'],
@@ -531,6 +548,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   radish: {
+    tumble: 1.4,
     rough: 0.4,
     skin: { bump: 0.08, freq: 300, warp: 0.0015, speck: 0.1, mottle: 0.1 },
     tints: ['#ffffff', '#f8e8ea'],
@@ -542,6 +560,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   pepper: {
+    skinScan: 'tomato',
     rough: 0.14,
     skin: { bump: 0.05, freq: 150, warp: 0.0022, speck: 0, mottle: 0.06 },
     tints: ['#ffffff', '#ffd8b0', '#d8f0a0', '#ffe080', '#ffe8d8'],
@@ -567,6 +586,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   cabbage: {
+    skinScan: 'onion',
     rough: 0.5,
     skin: { bump: 0.3, freq: 110, warp: 0.004, speck: 0, mottle: 0.16 },
     tints: ['#ffffff', '#eef4e0', '#e4ecd8', '#f4f4e4'],
@@ -628,6 +648,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     },
   },
   carrot: {
+    skinScan: 'potato',
     rough: 0.62,
     skin: { bump: 0.35, freq: 420, warp: 0.0012, speck: -0.18, mottle: 0.1 },
     lying: true,
@@ -645,6 +666,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   cucumber: {
+    skinScan: 'orange',
     rough: 0.36,
     skin: { bump: 0.5, freq: 260, warp: 0.0018, speck: 0.22, mottle: 0.16 },
     lying: true,
@@ -658,6 +680,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   eggplant: {
+    skinScan: 'tomato',
     rough: 0.17,
     skin: { bump: 0.04, freq: 200, warp: 0.002, speck: 0, mottle: 0.1 },
     lying: true,
@@ -741,36 +764,55 @@ export const PRODUCE: Record<string, ProduceShape> = {
     },
   },
   grape: {
-    rough: 0.32,
+    lying: true,
+    rough: 0.26,
     skin: { bump: 0, freq: 100, warp: 0, speck: 0.1, mottle: 0.06 },
     tints: ['#ffffff', '#f0f4e0', '#e0e8c8'],
     build: (s, lod) => {
       const m = empty();
-      if (lod) {
+      if (lod > 1) {
         blob(m, s, {
           rings: 6,
           segs: 8,
           r: (t) => Math.pow(t, 0.7) * Math.sin(Math.PI * (0.25 + t * 0.75)) * 1.1,
           y: (t) => t,
           bump: (th, t) => 1 + 0.12 * Math.cos(th * 4 + t * 9),
-          color: () => mixC('#a29e48', '#bcb05c', 0.5, 0.8),
+          color: () => mixC('#8a9e38', '#9aaa44', 0.5, 0.8),
         });
         return m;
       }
-      const br = Math.min(s[0], s[2]) * 0.14;
+      // LOD0: ~60 berries; LOD1: ~30 larger, lower-poly berries -- still reads as a bunch of grapes at 1-2 m
+      // (a single smooth blob read as a pale lozenge in the produce1m view)
+      const layers = 5;
+      const br = Math.min(s[0], s[2]) * (lod ? 0.18 : 0.17);
+      const segs = 7;
+      const rings = lod ? 3 : 4;
+      const nor: number[] = [];
+      m.nor = nor;
       let k = 0;
-      for (let ly = 0; ly < 7; ly++) {
-        const t = ly / 6;
+      for (let ly = 0; ly < layers; ly++) {
+        const t = ly / (layers - 1);
         const rad = (s[0] / 2 - br) * Math.sin(Math.PI * (0.18 + t * 0.62)) * (t > 0.6 ? 1 : 0.6 + t * 0.7);
         const n = Math.max(1, Math.round((rad * Math.PI * 2) / (br * 1.9)));
         for (let j = 0; j < n; j++) {
           const a = (j / n) * Math.PI * 2 + ly * 0.7;
+          const v0 = m.pos.length;
+          const o: V3 = [Math.cos(a) * rad, br * 0.2 + t * (s[1] - br * 2.4), Math.sin(a) * rad * (s[2] / s[0])];
           blob(
             m,
             [br * 2, br * 2.2, br * 2],
-            { rings: 3, segs: 6, r: (q) => Math.sin(Math.PI * q), color: (_th, q) => mixC('#a29e48', '#c2b664', hash3(k, j, ly, 5), 0.75 + 0.25 * q), seed: k++ },
-            [Math.cos(a) * rad, br * 0.2 + t * (s[1] - br * 2.4), Math.sin(a) * rad * (s[2] / s[0])],
+            { rings, segs, r: (q) => Math.sin(Math.PI * q), color: (_th, q) => mixC('#8a9e38', '#a6b444', hash3(k, j, ly, 5), 0.75 + 0.25 * q), seed: k++ },
+            o,
           );
+          // ellipsoid normals: a 20-40 triangle berry then shades as a smooth sphere (faceted
+          // face normals read as a honeycomb)
+          for (let v = v0; v < m.pos.length; v += 3) {
+            const nx = (m.pos[v]! - o[0]) / br;
+            const ny = (m.pos[v + 1]! - o[1] - br * 1.1) / (br * 1.1);
+            const nz = (m.pos[v + 2]! - o[2]) / br;
+            const l = Math.hypot(nx, ny, nz) || 1;
+            nor.push(nx / l, ny / l, nz / l);
+          }
         }
       }
       return m;
@@ -783,31 +825,40 @@ export const PRODUCE: Record<string, ProduceShape> = {
     lying: true,
     tints: ['#ffffff', '#e8f0e0', '#dce8d0'],
     build: (s, lod) => {
+      // a tied bunch: thin parallel stems, then clumpy, irregular leaf masses spread along the top half
+      // (one smooth leafy blob read as a green lozenge)
       const m = empty();
-      const blades = lod ? 0 : 9;
-      // stems bundle + leafy top
-      blob(m, [s[0] * 0.45, s[1] * 0.55, s[2] * 0.45], { rings: lod ? 3 : 5, segs: lod ? 5 : 7, r: () => 1, y: (t) => t, color: (_th, t) => mixC('#64843a', '#4a6a2a', t, 0.85) });
-      blob(
-        m,
-        [s[0], s[1] * 0.55, s[2]],
-        {
-          rings: lod ? 5 : 7,
-          segs: lod ? 7 : 11,
-          r: (t) => Math.sin(Math.PI * t) * (0.6 + t * 0.5),
-          y: (t) => t,
-          bump: (th, t) => 1 + 0.25 * Math.abs(Math.sin(th * 4 + t * 5)),
-          color: (_th, _t, n) => mixC('#2e4a1e', '#4a6e32', 0.5 + n, 0.7 + 0.3 * clamp01(n + 0.5)),
-          noiseAmp: 0.2,
-        },
-        [0, s[1] * 0.45, 0],
-      );
-      for (let i = 0; i < blades; i++) {
-        const a = (i / blades) * Math.PI * 2;
+      const nst = lod > 1 ? 1 : lod ? 4 : 7;
+      for (let i = 0; i < nst; i++) {
+        const a = i * 2.39996;
+        const off = nst > 1 ? s[0] * 0.13 * Math.sqrt((i + 0.5) / nst) : 0;
         blob(
           m,
-          [s[0] * 0.3, s[1] * 0.3, s[0] * 0.08],
-          { rings: 3, segs: 4, r: (t) => Math.sin(Math.PI * t), y: (t) => t, color: () => mixC('#3a5a24', '#56803a', hash3(i, 1, 2, 3), 0.9), seed: i },
-          [Math.cos(a) * s[0] * 0.38, s[1] * 0.62 + (i % 3) * 0.02, Math.sin(a) * s[2] * 0.38],
+          [nst > 1 ? s[0] * 0.1 : s[0] * 0.4, s[1] * (0.55 + 0.06 * hash3(i, 4, 1, 9)), nst > 1 ? s[0] * 0.1 : s[2] * 0.4],
+          { rings: lod ? 2 : 3, segs: nst > 1 ? 4 : 5, r: () => 1, y: (t) => t, color: (_th, t) => mixC('#7c9c4c', '#587a34', t, 0.85), seed: i },
+          [Math.cos(a) * off, 0, Math.sin(a) * off * (s[2] / s[0])],
+        );
+      }
+      const nl = lod > 1 ? 3 : lod ? 5 : 9;
+      for (let i = 0; i < nl; i++) {
+        const t = nl > 1 ? i / (nl - 1) : 0.5;
+        const h = hash3(i, 7, 3, 1);
+        const a = i * 2.39996 + 0.6;
+        const rr = s[0] * 0.24 * (0.4 + 0.6 * h);
+        blob(
+          m,
+          [s[0] * (0.5 + 0.3 * h), s[1] * (0.18 + 0.08 * h), s[2] * (0.5 + 0.3 * h)],
+          {
+            rings: lod ? 3 : 4,
+            segs: lod ? 5 : 7,
+            r: (q) => Math.sin(Math.PI * q),
+            bump: (th, q) => 1 + 0.32 * Math.abs(Math.sin(th * 5 + q * 7 + i)),
+            color: (_th, _q, n) => mixC('#2a481a', '#4c7232', 0.5 + n, 0.62 + 0.38 * clamp01(n + 0.5)),
+            noiseAmp: 0.35,
+            noiseScale: 5,
+            seed: i + 11,
+          },
+          [Math.cos(a) * rr, s[1] * (0.36 + 0.42 * t), Math.sin(a) * rr * (s[2] / s[0])],
         );
       }
       return m;

@@ -20,7 +20,7 @@ ALBEDO = {
     "gondola_paint": (200, 202, 200), "gondola_back": (190, 192, 190), "gondola_dark": (45, 46, 48), "price_rail": (225, 225, 220),
     "chiller_body": (210, 212, 212), "chiller_interior": (220, 222, 222), "chiller_trim": (160, 162, 165), "bumper": (90, 90, 92),
     "grille_dark": (25, 25, 25), "alu_frame": (60, 62, 64), "glass": (170, 200, 200), "glass_dark": (30, 35, 35), "acrylic": (190, 210, 210),
-    "chrome": (180, 180, 185), "brushed_steel": (165, 165, 168), "wood_veneer": (170, 135, 100), "crate_plastic": (40, 55, 45),
+    "chrome": (180, 180, 185), "brushed_steel": (165, 165, 168), "wood_veneer": (170, 135, 100), "crate_plastic": (40, 55, 45), "crate_wood": (160, 130, 95), "crate_wood_b": (140, 110, 80), "kraft_liner": (156, 127, 88),
     "checkout_body": (215, 215, 212), "rubber_belt": (30, 30, 32), "plastic_dark": (35, 35, 37), "screen_glow": (120, 160, 220),
     "led_diffuser": (255, 255, 250), "chiller_led": (255, 255, 250), "light_housing": (215, 215, 215), "vent_grille": (210, 210, 210),
     "extinguisher_red": (170, 25, 25), "safety_yellow": (220, 180, 20), "safety_black": (25, 25, 25), "rubber_mat": (40, 40, 40),

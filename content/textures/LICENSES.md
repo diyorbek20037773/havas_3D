@@ -27,5 +27,21 @@ Attribution is not required by CC0; it is recorded here for provenance. Non-CC0 
 | `PT_Sans-Narrow-Web-Bold.ttf` | SIL OFL 1.1 (`PT_Sans_Narrow-OFL.txt`) | ParaType | https://github.com/google/fonts/raw/main/ofl/ptsansnarrow/PT_Sans-Narrow-Web-Bold.ttf | product label titles (condensed) |
 | `PT_Serif-Web-Bold.ttf` | SIL OFL 1.1 (`PT_Serif-OFL.txt`) | ParaType | https://github.com/google/fonts/raw/main/ofl/ptserif/PT_Serif-Web-Bold.ttf | product label titles (serif styles) |
 
+## Produce scans (content/textures/scans/)
+
+Photoscanned CC0 models from Poly Haven, rebaked to low-poly instance meshes + one produce atlas by
+`content/blender/produce_scans.py` (derived meshes and textures inherit CC0).
+
+| Folder | Source asset | Author | Licence | URL | Used for |
+| --- | --- | --- | --- | --- | --- |
+| `scans/apple/` | Poly Haven `food_apple_01` (glTF 1k) | Oliver Harries | CC0 1.0 | https://polyhaven.com/a/food_apple_01 | produce scan: apple (shape + skin) |
+| `scans/pear/` | Poly Haven `food_pears_asian_01` (glTF 1k) | Amal Kumar | CC0 1.0 | https://polyhaven.com/a/food_pears_asian_01 | produce scan: pear (shape + skin) |
+| `scans/pomegranate/` | Poly Haven `food_pomegranate_01` (glTF 1k) | Oliver Harries | CC0 1.0 | https://polyhaven.com/a/food_pomegranate_01 | produce scan: pomegranate |
+| `scans/lemon/` | Poly Haven `lemon` (glTF 1k) | Kuutti Siitonen | CC0 1.0 | https://polyhaven.com/a/lemon | produce scan: lemon |
+| `scans/lime/` | Poly Haven `food_lime_01` (glTF 1k) | Oliver Harries | CC0 1.0 | https://polyhaven.com/a/food_lime_01 | produce scan: citrus peel and shape for orange and mandarin (recoloured) |
+| `scans/onion/` | Poly Haven `yellow_onion` (glTF 1k) | Kuutti Siitonen | CC0 1.0 | https://polyhaven.com/a/yellow_onion | produce scan: onion |
+| `scans/sweet_potato/` | Poly Haven `sweet_potato` (glTF 1k) | Jan Martens | CC0 1.0 | https://polyhaven.com/a/sweet_potato | produce scan: potato shape and skin (recoloured) |
+| `scans/banana/` | Poly Haven `bananas` (glTF 1k) | Alexander Shulha | CC0 1.0 | https://polyhaven.com/a/bananas | produce scan: banana hand |
+
 Derived textures (normalised albedo, composed floor tiles, wear-mixed roughness, wire/slot masks) are generated at build time
 by `content/blender/material_specs.py` into `content/build/textures/` and inherit CC0.

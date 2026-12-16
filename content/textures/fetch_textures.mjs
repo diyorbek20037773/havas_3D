@@ -4,6 +4,7 @@
 // unless --force is given. Also regenerates LICENSES.md from the manifest.
 //
 //   node content/textures/fetch_textures.mjs [--force] [--only name1,name2]
+// Also fetches the CC0 Poly Haven produce scans (manifest "models") as glTF into content/textures/scans/<name>/.
 import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
 import { inflateRawSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
@@ -110,7 +111,26 @@ async function fetchPolyHaven(set, outDir) {
   return did ? 'downloaded' : 'cached';
 }
 
-function licensesMd(sets, fonts) {
+/** Poly Haven model: the glTF of resolution `res` plus every file it includes (bin, textures). */
+async function fetchPolyHavenModel(model, outDir) {
+  const files = await get(`https://api.polyhaven.com/files/${model.id}`, { json: true });
+  const info = await get(`https://api.polyhaven.com/info/${model.id}`, { json: true });
+  model.author = Object.keys(info.authors ?? {}).join(', ') || 'Poly Haven';
+  model.sourceUrl = `https://polyhaven.com/a/${model.id}`;
+  const g = files.gltf?.[model.res]?.gltf;
+  if (!g) throw new Error(`${model.id}: no ${model.res} glTF`);
+  const main = join(outDir, `${model.id}.gltf`);
+  if (!FORCE && (await exists(main))) return 'cached';
+  for (const [rel, f] of Object.entries(g.include ?? {})) {
+    const out = join(outDir, rel);
+    await mkdir(dirname(out), { recursive: true });
+    await writeFile(out, await get(f.url));
+  }
+  await writeFile(main, await get(g.url));
+  return 'downloaded';
+}
+
+function licensesMd(sets, fonts, models = []) {
   const rows = sets.map(
     (s) =>
       `| \`${s.name}/\` | ${s.provider === 'ambientcg' ? 'ambientCG' : 'Poly Haven'} \`${s.id}\` (${s.res}) | ${s.author ?? (s.provider === 'ambientcg' ? 'ambientCG (Lennart Demes)' : 'Poly Haven')} | CC0 1.0 | ${s.sourceUrl ?? (s.provider === 'ambientcg' ? `https://ambientcg.com/view?id=${s.id}` : `https://polyhaven.com/a/${s.id}`)} | ${s.use} |`,
@@ -131,6 +151,15 @@ function licensesMd(sets, fonts) {
     '| File | Licence | Author | Source | Used for |',
     '| --- | --- | --- | --- | --- |',
     ...fonts.map((f) => `| \`${f.file}\` | ${f.license} (\`${f.licenseFile}\`) | ${f.author} | ${f.url} | ${f.use} |`),
+    '',
+    '## Produce scans (content/textures/scans/)',
+    '',
+    'Photoscanned CC0 models from Poly Haven, rebaked to low-poly instance meshes + one produce atlas by',
+    '`content/blender/produce_scans.py` (derived meshes and textures inherit CC0).',
+    '',
+    '| Folder | Source asset | Author | Licence | URL | Used for |',
+    '| --- | --- | --- | --- | --- | --- |',
+    ...models.map((m) => `| \`scans/${m.name}/\` | Poly Haven \`${m.id}\` (glTF ${m.res}) | ${m.author ?? 'Poly Haven'} | CC0 1.0 | ${m.sourceUrl ?? `https://polyhaven.com/a/${m.id}`} | ${m.use} |`),
     '',
     'Derived textures (normalised albedo, composed floor tiles, wear-mixed roughness, wire/slot masks) are generated at build time',
     'by `content/blender/material_specs.py` into `content/build/textures/` and inherit CC0.',
@@ -153,6 +182,18 @@ async function main() {
       console.error(`  FAILED     ${set.name}: ${e.message}`);
     }
   }
+  for (const model of manifest.models ?? []) {
+    if (ONLY && !ONLY.has(model.name)) continue;
+    const outDir = join(HERE, 'scans', model.name);
+    await mkdir(outDir, { recursive: true });
+    try {
+      const how = await fetchPolyHavenModel(model, outDir);
+      console.log(`  ${how.padEnd(10)} scans/${model.name} (polyhaven ${model.id} ${model.res})`);
+    } catch (e) {
+      failed++;
+      console.error(`  FAILED     scans/${model.name}: ${e.message}`);
+    }
+  }
   // OFL fonts for signs -> content/fonts/
   const fontDir = join(HERE, '..', 'fonts');
   await mkdir(fontDir, { recursive: true });
@@ -169,7 +210,7 @@ async function main() {
       console.error(`  FAILED     font ${f.file}: ${e.message}`);
     }
   }
-  if (!ONLY) await writeFile(join(HERE, 'LICENSES.md'), licensesMd(manifest.sets, manifest.fonts ?? []));
+  if (!ONLY) await writeFile(join(HERE, 'LICENSES.md'), licensesMd(manifest.sets, manifest.fonts ?? [], manifest.models ?? []));
   if (failed) {
     console.error(`${failed} texture set(s) failed; re-run to retry.`);
     process.exit(1);

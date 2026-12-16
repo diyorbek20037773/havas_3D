@@ -183,5 +183,55 @@
       "author": "ParaType",
       "use": "product label titles (serif styles)"
     }
+  ],
+  "models": [
+    {
+      "name": "apple",
+      "id": "food_apple_01",
+      "res": "1k",
+      "use": "produce scan: apple (shape + skin)"
+    },
+    {
+      "name": "pear",
+      "id": "food_pears_asian_01",
+      "res": "1k",
+      "use": "produce scan: pear (shape + skin)"
+    },
+    {
+      "name": "pomegranate",
+      "id": "food_pomegranate_01",
+      "res": "1k",
+      "use": "produce scan: pomegranate"
+    },
+    {
+      "name": "lemon",
+      "id": "lemon",
+      "res": "1k",
+      "use": "produce scan: lemon"
+    },
+    {
+      "name": "lime",
+      "id": "food_lime_01",
+      "res": "1k",
+      "use": "produce scan: citrus peel and shape for orange and mandarin (recoloured)"
+    },
+    {
+      "name": "onion",
+      "id": "yellow_onion",
+      "res": "1k",
+      "use": "produce scan: onion"
+    },
+    {
+      "name": "sweet_potato",
+      "id": "sweet_potato",
+      "res": "1k",
+      "use": "produce scan: potato shape and skin (recoloured)"
+    },
+    {
+      "name": "banana",
+      "id": "bananas",
+      "res": "1k",
+      "use": "produce scan: banana hand"
+    }
   ]
 }

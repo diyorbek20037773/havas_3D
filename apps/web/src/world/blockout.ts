@@ -58,6 +58,8 @@ const CASTERS = new Set([
   'checkout_body',
   'wood_veneer',
   'crate_plastic',
+  'crate_wood',
+  'crate_wood_b',
   'plastic_dark',
   'bumper',
   'brushed_steel',

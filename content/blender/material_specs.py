@@ -70,6 +70,13 @@ MATERIALS: dict[str, dict] = {
                     "rough": {"tex": "oak", "lo": 0.42, "hi": 0.6, "wear": ("imperfections", 0.1)}, "normal": {"tex": "oak", "strength": 0.6}, "size": 0.5},
     "crate_plastic": {"base": {"color": "#22362b", "detail": "plaster", "contrast": 0.6},
                       "rough": {"tex": "plastic", "lo": 0.42, "hi": 0.58, "wear": ("imperfections", 0.15)}, "normal": {"tex": "plastic", "strength": 0.4}, "size": 0.5},
+    # raw poplar/pine lug crates (unfinished: dry, matt, open grain), two batches of slightly different timber
+    "crate_wood": {"base": {"tex": "oak", "target": 0.56, "sat": 0.62, "contrast": 1.35},
+                   "rough": {"tex": "oak", "lo": 0.66, "hi": 0.86, "wear": ("imperfections", 0.14)}, "normal": {"tex": "oak", "strength": 1.1}, "size": 0.32},
+    "crate_wood_b": {"base": {"tex": "oak", "target": 0.48, "sat": 0.72, "contrast": 1.45},
+                     "rough": {"tex": "oak", "lo": 0.68, "hi": 0.88, "wear": ("imperfections", 0.16)}, "normal": {"tex": "oak", "strength": 1.2}, "size": 0.28},
+    "kraft_liner": {"base": {"color": "#9c7f58", "detail": "plaster", "contrast": 1.2},
+                    "rough": {"tex": "plaster", "lo": 0.82, "hi": 0.95, "wear": ("imperfections", 0.08)}, "normal": {"tex": "plaster", "strength": 0.7}, "size": 0.35},
     # --- checkout ---------------------------------------------------------------------------------
     "checkout_body": {"base": {"color": "#c2c3bf", "detail": "plaster", "contrast": 1.8},
                       "rough": {"tex": "plastic", "lo": 0.32, "hi": 0.45, "wear": ("imperfections", 0.12)}, "normal": {"tex": "plastic", "strength": 0.25}, "size": 0.5},

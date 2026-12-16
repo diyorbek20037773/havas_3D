@@ -5,7 +5,7 @@
  "lightmaps": {
   "arch": {
    "size": 2048,
-   "scale": 2.39676,
+   "scale": 2.39783,
    "files": {
     "full": "lm_arch.webp",
     "half": "lm_arch_half.webp"
@@ -14,12 +14,12 @@
   },
   "fix": {
    "size": 3072,
-   "scale": 3.01753,
+   "scale": 3.01042,
    "files": {
     "full": "lm_fix.webp",
     "half": "lm_fix_half.webp"
    },
-   "texelsPerM": 33.7
+   "texelsPerM": 33.3
   },
   "ext": {
    "size": 1024,
@@ -64,13 +64,15 @@
   "FIX__checkout_body": "fix",
   "FIX__chiller_body": "fix",
   "FIX__chiller_interior": "fix",
-  "FIX__crate_plastic": "fix",
+  "FIX__crate_wood": "fix",
+  "FIX__crate_wood_b": "fix",
   "FIX__exit_green": "fix",
   "FIX__extinguisher_red": "fix",
   "FIX__gondola_back": "fix",
   "FIX__gondola_dark": "fix",
   "FIX__gondola_paint": "fix",
   "FIX__grille_dark": "fix",
+  "FIX__kraft_liner": "fix",
   "FIX__light_housing": "fix",
   "FIX__plastic_dark": "fix",
   "FIX__plastic_grip": "fix",
