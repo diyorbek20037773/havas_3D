@@ -12,7 +12,7 @@ import { PRODUCE } from './produce';
 import type { CatalogProduct, PromoLite } from './types';
 
 /** Refined sunflower/cotton oil seen through ~1 cm of PET: pale, low-saturation gold. */
-export const OIL = '#b8a060';
+export const OIL = '#c8a442';
 /** Bump when the label drawing code changes, so baked atlases are re-made. */
 export const LABEL_DRAW_VERSION = 3;
 

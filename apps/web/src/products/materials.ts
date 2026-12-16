@@ -98,7 +98,12 @@ function occlusion(refH: number) {
   // up-facing surfaces under a shelf only see the shelf's underside, not the ceiling LEDs
   const up = smoothstep(0.35, 0.95, normalWorld.y);
   const top = mix(float(1), iMisc.z, up);
-  return mix(float(0.62), float(1), smoothstep(0.0, 0.07, y)).mul(iMisc.x).mul(top);
+  // packs stand shoulder to shoulder: the side faces (mesh X) mostly see the neighbouring pack, and the
+  // base sits in the contact shadow on the deck (rule 5)
+  const side = smoothstep(0.55, 0.95, abs(normalLocal.x));
+  const sideOcc = mix(float(1), float(0.62), side);
+  const base = mix(float(0.45), float(1), smoothstep(0.0, 0.1, y));
+  return base.mul(sideOcc).mul(iMisc.x).mul(top);
 }
 
 /*
@@ -150,13 +155,29 @@ export function clearMaterial(mat: ArchetypeMaterial): MeshStandardNodeMaterial 
   const c = mat.clear ?? { opacity: 0.2, rough: 0.05 };
   const facing = abs(dot(normalView, positionViewDirection));
   const fres = pow(float(1).sub(facing), 3);
-  m.colorNode = iBody.rgb.mul(iMisc.x);
+  // liquid depth (Beer-Lambert stand-in): iBody.rgb is the tint of ~1 bottle diameter of liquid; the
+  // view ray crosses more liquid through the middle than at the silhouette, so the centre is deeper
+  // and the edges lighter and more saturated, like oil or cola held against the light
+  const path = facing.mul(1.1).add(0.35);
+  const tint = pow(max(iBody.rgb, vec3(0.002)), vec3(path));
+  m.colorNode = tint.mul(iMisc.x).mul(0.22);
   m.opacityNode = clamp(iBody.w.add(fres.mul(0.62)), 0, 0.96);
   m.roughnessNode = uniform(c.rough);
   m.metalnessNode = float(0);
+  // light passing through the bottle from behind and above (the shelf back and the ceiling LEDs),
+  // filtered by the liquid; a transparent pass cannot read the screen behind it, so use the probes
+  const vW = cameraPosition.sub(positionWorld).normalize();
+  const back = probeIrradiance(vW.negate()).mul(0.55).add(probeIrradiance(vec3(0, 1, 0)).mul(0.45));
+  // through the middle the light from behind comes straight through; towards the silhouette the
+  // refraction bends the view onto the darker shelf and neighbours, so the edges darken
+  const transmitted = tint.mul(back).mul(iMisc.x).mul(pow(facing, 0.8)).mul(0.5);
   // thin-wall highlight: grazing angles pick up a soft sheen of the bright store (cheap stand-in for
   // the specular of the environment the transparent pass cannot get from screen space)
-  m.emissiveNode = highlight().add(vec3(0.9, 0.92, 0.95).mul(fres.mul(0.22)));
+  const sheen = probeIrradiance(normalWorld).mul(0.6).add(0.25).mul(fres.mul(0.45));
+  m.emissiveNode = highlight()
+    .add(probeDiffuse(m.colorNode))
+    .add(transmitted)
+    .add(vec3(0.9, 0.92, 0.95).mul(sheen));
   return m;
 }
 
@@ -212,9 +233,19 @@ export function produceMaterial(): MeshStandardNodeMaterial {
   const fine = mx_noise_float(p.mul(freq));
   const speck = iLabel.w;
   const tone = float(1).add(mottle).add(spot.mul(speck)).add(coarse.mul(0.04).mul(fade2));
-  const albedo0 = vc.rgb.mul(iBody.rgb).mul(vc.a).mul(iMisc.x).mul(clamp(tone, 0.35, 1.6));
+  // per-piece blush: one broad, smooth patch of warmer / cooler colour (sun side of an apple, the greener
+  // shoulder of a tomato or orange), scaled by the skin's mottle amount
+  const blushN = mx_noise_float(p.mul(9).add(seed.mul(0.13)));
+  const blush = smoothstep(-0.25, 0.45, blushN).sub(0.4).mul(iCap.y).mul(1.6);
+  const blushTint = vec3(float(1).add(blush.mul(0.55)), float(1).add(blush.mul(0.05)), float(1).sub(blush.mul(0.45)));
+  const albedo0 = vc.rgb.mul(iBody.rgb).mul(vc.a).mul(iMisc.x).mul(clamp(tone, 0.35, 1.6)).mul(max(blushTint, vec3(0.3)));
   // faces turned down / sideways into the pile see the neighbouring pieces, not the ceiling
-  const occ = mix(float(1), smoothstep(-0.7, 0.45, normalWorld.y).mul(0.5).add(0.5), iMisc.z);
+  const faceOcc = mix(float(1), smoothstep(-0.7, 0.45, normalWorld.y).mul(0.5).add(0.5), iMisc.z);
+  // depth below the pile surface (iMisc.w = its world height over this piece, iCap.z = 1 / piece height):
+  // the lower parts of a piece only get the light that leaks down between its neighbours (rule 5)
+  const depth = iMisc.w.sub(positionWorld.y).mul(iCap.z);
+  const pileOcc = mix(float(1), float(0.22), smoothstep(0.08, 0.7, depth));
+  const occ = faceOcc.mul(pileOcc);
   const albedo = albedo0.mul(occ);
   m.colorNode = albedo;
   // pores/lenticels: dimples in the height; spots are slightly raised (eyes are sunken)
@@ -314,13 +345,18 @@ export function contactMaterial(): MeshBasicNodeMaterial {
   m.polygonOffset = true;
   m.polygonOffsetFactor = -2;
   m.polygonOffsetUnits = -2;
-  // uv in [0,1]^2; iMisc.zw = half-size in metres of the footprint, iMisc.x = strength
+  // uv in [0,1]^2; iMisc.zw = half-size in metres of the footprint, iMisc.x = strength, iMisc.y = mode
   const p = uv().sub(0.5).mul(2).abs();
   const half = vec2(iMisc.z, iMisc.w);
   const metric = p.mul(half);
   const inset = max(half.sub(0.012), vec2(0.001));
   const d = length(max(metric.sub(inset), vec2(0)));
-  const a = float(1).sub(smoothstep(0.0, 0.014, d)).mul(iMisc.x);
+  const core = float(1).sub(smoothstep(0.0, 0.016, d));
+  // iMisc.y = 1: a gradient quad (shadow the packs throw back onto the deck, or onto the back panel),
+  // darkest along uv.y = 1 (the edge touching the packs), soft at the sides
+  const ex = float(1).sub(smoothstep(half.x.sub(0.03), half.x, metric.x));
+  const ramp = pow(uv().y, 1.7).mul(ex);
+  const a = select(iMisc.y.greaterThan(0.5), ramp, core).mul(iMisc.x);
   m.colorNode = vec3(0.0);
   m.opacityNode = a;
   return m;

@@ -884,16 +884,28 @@ def build_floor_markings(M: Model):
                     M.box((0, 0.0012, 0), (L, 0.0016, w), "safety_yellow", bevel=0)
 
 
+def hang_jitter(i: int, salt: int, pitch: float = 0.7, yaw: float = 1.5, roll: float = 0.5):
+    """Real hanging signs never hang dead level: the two drop wires differ by a few mm and the panel
+    turns a little on them (deterministic per item: ~1.5 deg yaw, ~0.5 deg roll, ~0.7 deg pitch).
+    Thin banners only roll in their own plane: tilting the face (pitch) or turning it (yaw) under the LED
+    line gave grazing light, and the title strip standing 3 mm proud of it threw long shadows / a hard
+    light edge across the print."""
+    def h(k):
+        v = math.sin((i + 1) * 12.9898 + k * 78.233 + salt * 37.719) * 43758.5453
+        return (v - math.floor(v)) * 2 - 1
+    return mul(mul(RY(yaw * h(1)), RZ(roll * h(2))), RX(pitch * h(3)))
+
+
 def build_signs(M: Model):
     s = M.layout["signs"]
     sx, sy, sz = s["size"]
     yc = s["bottomY"] + sy / 2
     H = M.layout["hall"]["height"]
     depts = {d["id"]: d for d in M.layout["departments"]}
-    for it in s["items"]:
+    for i, it in enumerate(s["items"]):
         d = depts[it["department"]]
         x, z = it["pos"]
-        with M.frame(mul(T(x, yc, z), RY(it.get("yaw", 0))), col=C.COL_PROPS, zone="signs"):
+        with M.frame(mul(mul(T(x, yc, z), RY(it.get("yaw", 0))), hang_jitter(i, 11)), col=C.COL_PROPS, zone="signs"):
             M.box((0, 0, 0), (sx, sy, sz), "sign_panel", bevel=0.006, seg=2)
             M.box((0, -sy / 2 + 0.03, 0), (sx + 0.004, 0.05, sz + 0.004), "sign_accent", bevel=0.004)
             for yaw in (0, 180):
@@ -1178,20 +1190,22 @@ def build_banners(M: Model):
     """Hanging double-sided promo banners and wall graphics (TODO(havas): real campaign artwork and texts)."""
     b = M.layout.get("banners", {})
     H = M.layout["hall"]["height"]
-    for it in b.get("hanging", []):
+    for i, it in enumerate(b.get("hanging", [])):
         x, z = it["pos"]
         w, hgt = it.get("size", [0.6, 1.1])
         top = it.get("top", 3.45)
         yc = top - hgt / 2
-        with M.frame(mul(T(x, yc, z), RY(it.get("yaw", 0))), col=C.COL_PROPS, zone="banners"):
+        with M.frame(mul(mul(T(x, yc, z), RY(it.get("yaw", 0))), hang_jitter(i, 23, pitch=0.0, yaw=0.0, roll=0.9)), col=C.COL_PROPS, zone="banners"):
             M.box((0, 0, 0), (w, hgt, 0.004), "banner_yellow", bevel=0.001)
             M.box((0, hgt / 2 - 0.012, 0), (w + 0.01, 0.024, 0.014), "plastic_dark", bevel=0.004)  # top rail
             M.box((0, -hgt / 2 + 0.01, 0), (w + 0.01, 0.02, 0.012), "plastic_dark", bevel=0.004)  # bottom weight
             for yaw in (0, 180):
                 with M.frame(RY(yaw)):
+                    # the title text stands 3 mm off its strip: sign_text spans the whole store, so the
+                    # 14-bit position quantisation (~2 mm) swallowed the old 0.2 mm gap and the title vanished
                     M.box((0, hgt / 2 - 0.16, 0.0025), (w - 0.04, 0.24, 0.001), "sign_panel", bevel=0)
-                    M.text((0, hgt / 2 - 0.13, 0.0032), it["title"], 0.09, "sign_text", max_width=w - 0.1)
-                    M.text((0, hgt / 2 - 0.235, 0.0032), it.get("title_ru", ""), 0.045, "sign_text", max_width=w - 0.12)
+                    M.text((0, hgt / 2 - 0.13, 0.0065), it["title"], 0.09, "sign_text", max_width=w - 0.1)
+                    M.text((0, hgt / 2 - 0.235, 0.0065), it.get("title_ru", ""), 0.045, "sign_text", max_width=w - 0.12)
                     M.text((0, -0.02, 0.0028), it["big"], 0.26, "banner_accent", max_width=w - 0.06)
                     M.text((0, -0.24, 0.0028), it.get("sub", ""), 0.05, "banner_ink", max_width=w - 0.1)
                     M.text((0, -hgt / 2 + 0.07, 0.0028), it.get("note", "Demo narxlar"), 0.028, "banner_ink", max_width=w - 0.1)

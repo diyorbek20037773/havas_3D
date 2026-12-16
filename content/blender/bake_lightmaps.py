@@ -684,7 +684,8 @@ def main():
     sc = bpy.context.scene
     import render_test as RT  # GPU selection + Cycles settings
 
-    log("device", RT.enable_gpu(sc, "--cpu" in args))
+    dev = RT.enable_gpu(sc, "--cpu" in args)
+    log("device", C.device_label(dev))
     layout = C.load_layout()
     lighting.apply(sc, layout)
     cy = sc.cycles
@@ -699,7 +700,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     manifest_path = os.path.join(OUT, "manifest.json")
     manifest = C.load_json(manifest_path) if os.path.isfile(manifest_path) else {}
-    manifest.update({"generatedBy": "content/blender/bake_lightmaps.py", "unit": "E/pi: three.js lightMapIntensity = pi * scale",
+    manifest.update({"device": C.device_label(dev), "generatedBy": "content/blender/bake_lightmaps.py", "unit": "E/pi: three.js lightMapIntensity = pi * scale",
                      "blender": bpy.app.version_string})
 
     objs = join_groups()

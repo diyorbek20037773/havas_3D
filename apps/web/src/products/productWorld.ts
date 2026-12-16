@@ -431,11 +431,14 @@ export async function loadProducts(
       const bin = binsByKey.get(`${slot.shelfId}/${slot.level}/${slot.slot}`);
       const tints = shape.tints.map((t) => tintRGB(t));
       const sk = shape.skin;
-      const unitData = (r: () => number, occl: number): number[] => {
+      // surfY: world height of the pile surface over this piece, invH: 1 / piece height; the material
+      // darkens what lies below the surface (light inside a pile only leaks through the gaps)
+      const unitData = (r: () => number, occl: number, surfY: number, invH: number, shade = 1): number[] => {
         const t = tints[Math.floor(r() * tints.length)]!;
         // value jitter per piece, plus a small hue drift (riper / greener pieces)
-        const b = 0.9 + r() * 0.16;
-        const hue = (r() - 0.5) * 0.08;
+        // (wider than a render farm would pick: real crates mix lots, ripeness and sun-side colour)
+        const b = 0.84 + r() * 0.24;
+        const hue = (r() - 0.5) * 0.14;
         return [
           sk.bump,
           sk.freq,
@@ -443,16 +446,16 @@ export async function loadProducts(
           sk.speck,
           shape.rough,
           sk.mottle,
-          0,
+          invH,
           hl,
           t[0] * b * (1 + hue),
           t[1] * b,
           t[2] * b * (1 - hue),
           1,
-          1,
+          Math.min(1, shade),
           r() * 100,
           occl,
-          1,
+          surfY,
         ];
       };
       // footprint of one item as it lies: [along X, height, along Z]
@@ -518,7 +521,11 @@ export async function loadProducts(
           z = Math.max(-BD / 2 + fz * 0.48, Math.min(BD / 2 - fz * 0.48, z));
           // the mesh origin is its bottom: sink each piece so its top meets the pile surface
           const y = H(x, z) - ih * (0.92 - lift);
-          pushUnit(C.clone().multiply(itemLocal(x, y, z, rnd, tilt)), unitData(rnd, 1), 0, false, bi);
+          const surf = tmpV.set(x, H(x, z) + lift * ih * 0.5, z).applyMatrix4(C).y;
+          // pieces along the crate walls sit lower than the rim and in the walls' shade
+          const wall = Math.min(BW / 2 - Math.abs(x), BD / 2 - Math.abs(z));
+          const shade = 0.7 + 0.3 * Math.min(1, wall / (Math.min(fx, fz) * 1.2)) + lift * 0.1;
+          pushUnit(C.clone().multiply(itemLocal(x, y, z, rnd, tilt)), unitData(rnd, 1, surf, 1 / ih, shade), 0, false, bi);
         };
         for (let iz = 0; iz < nz; iz++) {
           const stag = iz % 2 ? 0.5 : 0;
@@ -583,7 +590,7 @@ export async function loadProducts(
               const y = L2 * foot[1] * (shape.lying ? 0.8 : 0.62);
               pushUnit(
                 M.clone().multiply(itemLocal(Math.min(bw / 2 - cw * 0.45, x), y, z, rnd, shape.lying ? 0.15 : 0.3)),
-                unitData(rnd, 0.6),
+                unitData(rnd, 0.6, tmpV.set(x, foot[1] * (layers > 1 ? (shape.lying ? 1.3 : 1.25) : 0.9), z).applyMatrix4(M).y, 1 / foot[1]),
                 L2 ? 0 : r,
                 false,
                 bi,
@@ -678,7 +685,28 @@ export async function loadProducts(
         .multiply(R.makeRotationX(-Math.PI / 2))
         .multiply(SC.makeScale(bw + 0.024, used + 0.024, 1));
       blobM.push(...M.clone().multiply(bl).elements);
-      blobD.push(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 0, bw / 2 + 0.012, used / 2 + 0.012);
+      blobD.push(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.72, 0, bw / 2 + 0.012, used / 2 + 0.012);
+      // the ceiling LEDs sit over the aisle, so packs throw a soft shadow back across the deck behind
+      // them; where the packs reach the back panel the shadow climbs the panel instead (rule 5)
+      const packH = Math.min(level.clearance, h * stack);
+      const room = level.depth - used;
+      const tail = Math.min(room - 0.004, Math.max(0.05, packH * 0.6));
+      if (tail > 0.02) {
+        const tl = new Matrix4()
+          .makeTranslation(0, 0.0011, -used - tail / 2 + 0.006)
+          .multiply(R.makeRotationX(-Math.PI / 2))
+          .multiply(SC.makeScale(bw + 0.03, tail + 0.012, 1));
+        blobM.push(...M.clone().multiply(tl).elements);
+        blobD.push(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.42, 1, bw / 2 + 0.015, tail / 2 + 0.006);
+      }
+      if (room < 0.08) {
+        const wh = Math.min(level.clearance, packH * 0.9 + 0.04);
+        const wl = new Matrix4()
+          .makeTranslation(0, wh / 2, -level.depth + 0.002)
+          .multiply(SC.makeScale(bw + 0.04, wh, 1));
+        blobM.push(...M.clone().multiply(wl).elements);
+        blobD.push(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.38 * (1 - room / 0.08), 1, bw / 2 + 0.02, wh / 2);
+      }
     }
 
     // price card on the shelf edge
@@ -760,6 +788,9 @@ export async function loadProducts(
   const blobs = staticLayer(quadGeometry(), contactMaterial(), blobM, blobD, 'contact-shadows');
   blobs.mesh.receiveShadow = false;
   blobs.mesh.renderOrder = 1;
+  // clear packs (PET/glass shells, depthWrite off) must blend after the shadow quads behind them,
+  // or the quads are painted over the liquid
+  for (const k of kinds) for (const l of k.lods) if (Array.isArray(l.mesh.material)) l.mesh.renderOrder = 2;
   const impLayer = new Layer(
     quadGeometry(),
     impostorMaterial(tex),

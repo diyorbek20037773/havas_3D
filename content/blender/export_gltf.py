@@ -243,7 +243,7 @@ def main():
            "lightmaps": lms,
            "lightmapUnit": "texel = srgb_encode(E/pi / scale); runtime lightMapIntensity = pi * scale (x calibration)",
            "lightmapChannel": 1, "env": manifest.get("env"), "probes": "probes.json" if "probes" in manifest else None,
-           "objects": objects, "blender": bpy.app.version_string}
+           "objects": objects, "blender": bpy.app.version_string, "bakeDevice": manifest.get("device")}
     with open(os.path.join(out_dir, "store_manifest.json"), "w", encoding="utf-8") as f:
         json.dump(web, f, indent=1)
     print("EXPORT_STATS", json.dumps({"objects": len(objects), "core_mb": round(os.path.getsize(glb) / 1e6, 2),

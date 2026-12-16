@@ -584,28 +584,41 @@ export const PRODUCE: Record<string, ProduceShape> = {
         bump: (th, t) => 1 + 0.035 * Math.cos(th * 5 + t * 6),
         noiseAmp: 0.05,
       });
-      // outer wrapper leaves: curved sheets hugging the head, wavy edges flaring out
-      const leaves = lod === 2 ? 3 : lod ? 4 : 5;
+      // wrapper leaves in two rings: inner ones hug the head, the outer ring is looser and its wavy
+      // edges peel away from the head (the layered silhouette of a real head, not a smooth ball)
+      const inner = lod === 2 ? 3 : lod ? 4 : 5;
+      const leaves = inner + (lod === 2 ? 0 : lod ? 2 : 3);
       const [W, H, D] = s;
       for (let k = 0; k < leaves; k++) {
-        const a0 = (k / leaves) * Math.PI * 2 + hash3(k, 1, 1, 5) * 0.6;
-        const span = 1.5 + 0.5 * hash3(k, 2, 1, 5);
-        const top = 0.55 + 0.2 * hash3(k, 3, 1, 5);
+        const outer = k >= inner;
+        const kk = outer ? k - inner : k;
+        const nk = outer ? leaves - inner : inner;
+        const a0 = (kk / nk) * Math.PI * 2 + hash3(k, 1, 1, 5) * 0.6 + (outer ? 0.9 : 0);
+        const span = (outer ? 1.9 : 1.5) + 0.5 * hash3(k, 2, 1, 5);
+        const top = (outer ? 0.42 : 0.55) + 0.2 * hash3(k, 3, 1, 5);
+        const peel = outer ? 0.2 + 0.1 * hash3(k, 4, 1, 5) : 0.07;
         sheet(
           m,
-          lod === 2 ? 4 : lod ? 7 : 10,
-          lod === 2 ? 3 : lod ? 4 : 5,
+          lod === 2 ? 4 : lod ? 7 : outer ? 8 : 9,
+          lod === 2 ? 3 : 4,
           (u, v) => {
             const th = a0 + (u - 0.5) * span;
             const edge = top + 0.06 * Math.sin(u * Math.PI * 5 + k);
             const t = 0.06 + v * edge;
-            const flare = 1.0 + 0.07 * Math.pow(v, 2.5) * (0.6 + 0.4 * Math.sin(u * 9 + k)) + 0.035 * Math.sin(u * Math.PI);
+            const flare =
+              (outer ? 1.03 : 1.0) + peel * Math.pow(v, 2.5) * (0.6 + 0.4 * Math.sin(u * 9 + k)) + 0.035 * Math.sin(u * Math.PI);
             const r = Math.sin(Math.PI * t) * flare;
             return [Math.cos(th) * r * (W / 2), ((1 - Math.cos(Math.PI * t)) / 2) * H, Math.sin(th) * r * (D / 2)];
           },
           (u, v, back) => {
             const vein = Math.pow(Math.abs(Math.cos((u - 0.5) * 3.1)), 40);
-            return mixC('#7f9858', '#b7c88e', v * 0.5 + vein * 0.5 + (back ? 0.25 : 0), back ? 0.75 : 0.95);
+            // outer leaves are darker and greener; the edges dry to a paler, slightly brown rim
+            const rim = sm((v - 0.82) / 0.18) * (outer ? 0.6 : 0.3);
+            const c = outer
+              ? mixC('#5f7a3e', '#9cb278', v * 0.4 + vein * 0.5 + (back ? 0.3 : 0), back ? 0.7 : 0.92)
+              : mixC('#7f9858', '#b7c88e', v * 0.5 + vein * 0.5 + (back ? 0.25 : 0), back ? 0.75 : 0.95);
+            const dry = C('#b4ae7c', c[3]!);
+            return [c[0] + (dry[0] - c[0]) * rim, c[1] + (dry[1] - c[1]) * rim, c[2] + (dry[2] - c[2]) * rim, c[3]!];
           },
           [0, H * 0.5, 0],
           0.0012,
@@ -664,7 +677,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     rough: 0.45,
     nest: 0.78,
     skin: { bump: 0.06, freq: 180, warp: 0, speck: -0.3, mottle: 0.12 },
-    tints: ['#ffffff', '#f4f0d0', '#e8ecc0', '#fff4d8'],
+    tints: ['#ffffff', '#fff4d0', '#eef0b8', '#fff0c8'],
     build: (s, lod) => {
       const m = empty();
       const fingers = lod ? 4 : 5;
@@ -675,11 +688,21 @@ export const PRODUCE: Record<string, ProduceShape> = {
         const fm = empty();
         blob(fm, [s[1] * 0.42, len, s[1] * 0.42], {
           ...RES(lod, [10, 6], [5, 5]),
-          r: (t) => Math.pow(Math.sin(Math.PI * t), 0.4) * (t > 0.92 ? 0.5 : 1),
+          // ridged finger, narrowing at the stalk end into a pedicel that runs into the crown
+          r: (t) => Math.pow(Math.sin(Math.PI * Math.min(t, 0.9)), 0.4) * (1 - 0.62 * sm((t - 0.78) / 0.14)) * (t > 0.97 ? Math.sqrt(Math.max(0, (1 - t) / 0.03)) : 1),
           y: (t) => t,
-          bump: (th) => 1 + 0.08 * Math.cos(th * 5),
-          color: (th, t, n) =>
-            t < 0.06 ? C('#3a2a1a', 0.8) : t > 0.88 ? mixC('#7a7a3a', '#c2b040', (1 - t) * 6, 0.85) : mixC('#d4a612', '#ccae1e', 0.5 + n, 0.9 + 0.1 * Math.sin(th * 5)),
+          bump: (th) => 1 + 0.11 * Math.cos(th * 5),
+          // blossom end: a dry black nub with a bruised brown ring; pedicel: green going brown at the crown;
+          // ridges a touch greener (they ripen last)
+          color: (th, t, n) => {
+            const ridge = Math.pow(Math.abs(Math.cos(th * 2.5)), 8);
+            if (t < 0.045) return C('#1e1610', 0.75);
+            if (t < 0.13) return mixC('#4a3418', '#b08a1c', sm((t - 0.045) / 0.085), 0.85);
+            if (t > 0.8) return mixC('#9a9a3a', '#5e5226', sm((t - 0.8) / 0.2), 0.85);
+            const body = mixC('#e0a804', '#d6b414', 0.5 + n, 0.9 + 0.1 * Math.sin(th * 5));
+            const g = mixC('#b8b030', '#d0aa18', 1 - ridge * 0.5);
+            return [body[0] * (1 - ridge * 0.2) + g[0] * ridge * 0.2, body[1] * (1 - ridge * 0.2) + g[1] * ridge * 0.2, body[2] * (1 - ridge * 0.2) + g[2] * ridge * 0.2, body[3]!];
+          },
           seed: f + 3,
         });
         // lay the finger along Z, ends curving up, slightly fanned; stalk ends meet at the crown

@@ -171,3 +171,55 @@ def read_float_image(path: str):
     a = np.asarray(inp.read_image(0, 0, 0, spec.nchannels, oiio.FLOAT), dtype=np.float32).reshape(spec.height, spec.width, spec.nchannels)
     inp.close()
     return a
+
+
+# ----------------------------------------------------------------------------------------------
+# Cycles device selection (shared by render_test.py and bake_lightmaps.py)
+
+DEVICE_ORDER = ("OPTIX", "CUDA")
+
+
+def select_cycles_device(scene, force_cpu: bool = False) -> dict:
+    """Explicit Cycles device choice: OptiX, then CUDA, then CPU with a loud warning. GPU only, no CPU
+    co-rendering (benchmarked: OptiX + CPU gives no gain on the RTX 3050 laptop). Needs NVIDIA driver >= 580
+    for Blender 5.3; with an older driver the GPU backends are missing and Cycles drops to CPU, which is why
+    the fallback must never be silent. Returns {"backend", "devices"} for logs and manifests."""
+    import bpy  # local: this module stays importable without bpy
+
+    scene.render.engine = "CYCLES"
+    if force_cpu:
+        scene.cycles.device = "CPU"
+        return {"backend": "CPU", "devices": [], "reason": "--cpu"}
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+    except KeyError:
+        prefs = None
+    tried = []
+    for backend in DEVICE_ORDER if prefs is not None else ():
+        try:
+            prefs.compute_device_type = backend
+        except (TypeError, ValueError):
+            tried.append(f"{backend}: unsupported")
+            continue
+        if hasattr(prefs, "refresh_devices"):
+            prefs.refresh_devices()
+        else:
+            prefs.get_devices()
+        devs = [d for d in prefs.devices if d.type == backend]
+        if not devs:
+            tried.append(f"{backend}: no device")
+            continue
+        for d in prefs.devices:
+            d.use = d.type == backend  # GPU only: the CPU entry stays off
+        scene.cycles.device = "GPU"
+        return {"backend": backend, "devices": [d.name for d in devs]}
+    scene.cycles.device = "CPU"
+    bar = "!" * 78
+    print(f"\n{bar}\n!! WARNING: no OptiX/CUDA device ({'; '.join(tried) or 'cycles add-on missing'}).\n"
+          f"!! Cycles falls back to the CPU: renders/bakes will be many times slower.\n"
+          f"!! Blender 5.3 needs NVIDIA driver >= 580 for OptiX/CUDA.\n{bar}\n", flush=True)
+    return {"backend": "CPU", "devices": [], "reason": "; ".join(tried) or "cycles add-on missing"}
+
+
+def device_label(dev: dict) -> str:
+    return dev["backend"] + (": " + ", ".join(dev["devices"]) if dev.get("devices") else f" ({dev.get('reason', '')})")

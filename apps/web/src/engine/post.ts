@@ -6,7 +6,7 @@
  *     -> SSR on the floor only (medium/high): soft, blurred lamps and shelves, never a mirror
  *     -> bloom on the LED lines only (high threshold, low strength)
  *     -> AA: TRAA (high) / SMAA (medium) in linear, FXAA (low) after the output transform
- *     -> AgX matched to Blender's (agx.ts) + sRGB (renderOutput), subtle vignette
+ *     -> AgX matched to Blender's (agx.ts) + sRGB (renderOutput), subtle vignette, faint sensor grain (last)
  */
 import {
   HalfFloatType,
@@ -24,7 +24,9 @@ import {
   unpackRGBToNormal,
   packNormalToRGB,
   float,
+  frameId,
   getViewPosition,
+  hash,
   length,
   mix,
   mrt,
@@ -33,6 +35,7 @@ import {
   pass,
   renderOutput,
   sample,
+  screenCoordinate,
   screenUV,
   smoothstep,
   uniform,
@@ -66,6 +69,9 @@ export const POST = {
   bloomStrength: 0.18,
   bloomRadius: 0.35,
   vignette: 0.16,
+  /** Sensor grain in display space (fraction of full scale in the mid-tones). A clean CG frame has
+   *  none; every phone photo has a little, and it breaks up the perfectly smooth gradients. */
+  grain: 0.028,
 };
 
 export interface Post {
@@ -82,6 +88,17 @@ function vignette(c: Node): Node {
   const d = length(screenUV.sub(0.5).mul(vec2(1.0, 0.82)));
   const v = mix(float(1), smoothstep(0.85, 0.3, d), POST.vignette);
   return (c as ReturnType<typeof vec4>).mul(vec4(vec3(v), 1));
+}
+
+/** Faint luminance grain, new every frame (stronger in the darks like sensor noise, none at white). */
+function grain(c: Node): Node {
+  const s = screenCoordinate.x.floor().add(screenCoordinate.y.floor().mul(4099));
+  const f = float(frameId).mod(61);
+  const n = hash(s.add(f.mul(9973))).add(hash(s.add(f.mul(7919)).add(3.0e6))).sub(1);
+  const col = c as ReturnType<typeof vec4>;
+  const luma = col.rgb.dot(vec3(0.2126, 0.7152, 0.0722));
+  const amp = float(POST.grain).mul(float(1).sub(luma.mul(0.7)));
+  return vec4(col.rgb.add(n.mul(amp)), col.a);
 }
 
 export function createPost(renderer: WebGPURenderer, scene: Scene, camera: Camera, spec: TierSpec): Post {
@@ -176,15 +193,15 @@ export function createPost(renderer: WebGPURenderer, scene: Scene, camera: Camer
     const vel = scenePass.getTextureNode('velocity');
     const t = traa(hdr, depth, vel, camera);
     owned.push(t);
-    out = vignette(toDisplay(t));
+    out = grain(vignette(toDisplay(t)));
   } else if (spec.aa === 'smaa') {
     const s = smaa(hdr);
     owned.push(s);
-    out = vignette(toDisplay(s));
+    out = grain(vignette(toDisplay(s)));
   } else {
     const f = fxaa(vignette(toDisplay(hdr)));
     owned.push(f);
-    out = f;
+    out = grain(f);
   }
   pipeline.outputNode = out;
 

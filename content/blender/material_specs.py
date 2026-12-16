@@ -110,14 +110,18 @@ MATERIALS: dict[str, dict] = {
     "galvanized": {"base": {"color": "#a7abae", "detail": "polished", "contrast": 0.35}, "metal": 1.0,
                    "rough": {"tex": "brushed", "lo": 0.3, "hi": 0.5, "wear": ("imperfections", 0.12)}, "normal": {"tex": "brushed", "strength": 0.3}, "size": 0.6},
     "exit_green": {"base": {"color": "#138a4c", "detail": "plastic", "contrast": 0.2}, "rough": {"tex": "plastic", "lo": 0.25, "hi": 0.35}, "size": 0.3},
-    "banner_yellow": {"base": {"brand": "yellow", "detail": "plaster", "contrast": 0.25},
-                      "rough": {"tex": "plastic", "lo": 0.45, "hi": 0.6}, "normal": {"tex": "plastic", "strength": 0.1}, "size": 0.6},
+    # printed PVC banner: visible print grain and a slightly uneven satin finish (not a flat colour card)
+    "banner_yellow": {"base": {"brand": "yellow", "detail": "plaster", "contrast": 0.7},
+                      "rough": {"tex": "plastic", "lo": 0.42, "hi": 0.66, "wear": ("imperfections", 0.1)},
+                      "normal": {"tex": "plaster", "strength": 0.25}, "size": 0.35},
     "banner_yellow_text": {"base": {"brand": "yellow", "detail": "plaster", "contrast": 0.2}, "rough": {"tex": "plastic", "lo": 0.3, "hi": 0.4}, "size": 0.5},
     "banner_accent": {"base": {"brand": "orange", "detail": "plaster", "contrast": 0.2}, "rough": {"tex": "plastic", "lo": 0.4, "hi": 0.5}, "size": 0.5},
     "banner_ink": {"base": {"color": "#23271f", "detail": "plaster", "contrast": 0.2}, "rough": {"tex": "plastic", "lo": 0.4, "hi": 0.5}, "size": 0.5},
     # --- brand (signs only: CLAUDE.md section 2 rule 2) -------------------------------------------
-    "sign_panel": {"base": {"brand": "green", "detail": "plaster", "contrast": 0.22},
-                   "rough": {"tex": "plastic", "lo": 0.28, "hi": 0.38}, "normal": {"tex": "plastic", "strength": 0.15}, "size": 0.5},
+    # aluminium composite sign, printed: faint print grain, satin lacquer with handling marks and dust
+    "sign_panel": {"base": {"brand": "green", "detail": "plaster", "contrast": 0.55},
+                   "rough": {"tex": "plastic", "lo": 0.26, "hi": 0.46, "wear": ("imperfections", 0.14)},
+                   "normal": {"tex": "plastic", "strength": 0.2}, "size": 0.4},
     "sign_accent": {"base": {"brand": "yellow", "detail": "plaster", "contrast": 0.22},
                     "rough": {"tex": "plastic", "lo": 0.28, "hi": 0.38}, "normal": {"tex": "plastic", "strength": 0.15}, "size": 0.5},
     "sign_text": {"base": {"brand": "white", "detail": "plaster", "contrast": 0.6}, "rough": {"tex": "plastic", "lo": 0.3, "hi": 0.4}, "size": 0.5},

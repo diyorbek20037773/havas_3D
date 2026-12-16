@@ -4,7 +4,7 @@
         -P content/blender/render_test.py -- [--res 1600x900] [--samples 128] [--time-limit 70]  (sampling cap; scene sync + textures add 30-45 s, view total < 2 min)
         [--exposure 0.8] [--views entrance,aisle] [--cpu]
 
-GPU first (OptiX, then CUDA/HIP/oneAPI/Metal), adaptive sampling + OpenImageDenoise, and a per-frame
+GPU first (OptiX, then CUDA; CPU only as a loudly warned fallback, see common.select_cycles_device), adaptive sampling + OpenImageDenoise, and a per-frame
 time limit so each view stays under ~2 minutes on a laptop RTX 3050.
 Lighting comes from lighting.py (the same rig the lightmap bake uses). run.mjs starts one Blender
 process per view with a hard timeout, so a single view can never block the pipeline.
@@ -39,33 +39,10 @@ def keep_awake():
 
 
 def enable_gpu(scene, force_cpu=False):
+    """Keeps the machine awake and selects the Cycles device (common.select_cycles_device: OptiX, CUDA,
+    then a loudly warned CPU fallback). Returns the device dict."""
     keep_awake()
-    scene.render.engine = "CYCLES"
-    if force_cpu:
-        scene.cycles.device = "CPU"
-        return "CPU"
-    try:
-        prefs = bpy.context.preferences.addons["cycles"].preferences
-    except KeyError:
-        scene.cycles.device = "CPU"
-        return "CPU"
-    for backend in ("OPTIX", "CUDA", "HIP", "ONEAPI", "METAL"):
-        try:
-            prefs.compute_device_type = backend
-        except (TypeError, ValueError):
-            continue
-        if hasattr(prefs, "refresh_devices"):
-            prefs.refresh_devices()
-        else:
-            prefs.get_devices()
-        devs = [d for d in prefs.devices if d.type == backend]
-        if devs:
-            for d in prefs.devices:
-                d.use = d.type == backend
-            scene.cycles.device = "GPU"
-            return f"{backend}: " + ", ".join(d.name for d in devs)
-    scene.cycles.device = "CPU"
-    return "CPU (no GPU backend found)"
+    return C.select_cycles_device(scene, force_cpu)
 
 
 def setup_render(scene, res, samples, time_limit, exposure):
@@ -152,7 +129,8 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
 
     scene = bpy.context.scene
-    device = enable_gpu(scene, "--cpu" in args)
+    dev = enable_gpu(scene, "--cpu" in args)
+    device = C.device_label(dev)
     print("render device:", device)
     setup_render(scene, res, samples, time_limit, exposure)
     lighting.apply(scene)
