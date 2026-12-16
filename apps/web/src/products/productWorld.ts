@@ -34,7 +34,8 @@ import {
   type WebGPURenderer,
 } from 'three/webgpu';
 import { float, normalWorld, vertexColor } from 'three/tsl';
-import { probeIrradiance } from '../world/probes';
+import { probeIrradiance, probeWeight } from '../world/probes';
+import { withEnvDiffuse } from '../world/envDiffuse';
 import { addSceneNote, loadMark } from '../engine/debugNote';
 import { onTierApplied, precompile } from '../engine/display';
 import { qualityTier, TIERS } from '../engine/quality';
@@ -53,6 +54,7 @@ import {
   INSTANCE_ATTRS,
   INSTANCE_STRIDE,
   opaqueMaterial,
+  produceDetail,
   produceMaterial,
   setAtlasTexture,
   tagMaterial,
@@ -207,7 +209,8 @@ class Layer {
 
 interface Kind {
   key: string;
-  lods: [Layer, Layer];
+  /** Packs: [near, far]; produce: [near, mid, far]. */
+  lods: Layer[];
 }
 
 interface Block {
@@ -321,21 +324,16 @@ export async function loadProducts(
     );
   }
   const prodMat = produceMaterial();
+  const producePending: { kind: number; k: string; shape: (typeof PRODUCE)[string]; sz: V3 }[] = [];
   for (const [k, ps] of used) {
     const total = unitTotals.get(k) ?? 0;
     if (k.startsWith('p:')) {
       const shape = PRODUCE[k.slice(2)];
       if (!shape) continue;
+      // piles: the unit count is only known once the crates are filled, the layers are made after that
       const sz = ps[0]!.size;
-      const cap0 = Math.min(total * 2 + 64, 3000);
-      const cap1 = Math.min(total * 2 + 64, 8000);
-      kinds.push({
-        key: k,
-        lods: [
-          new Layer(produceGeometry(shape.build(sz, 0)), prodMat, cap0, `produce-${k}-lod0`),
-          new Layer(produceGeometry(shape.build(sz, 1)), prodMat, cap1, `produce-${k}-lod1`),
-        ],
-      });
+      kinds.push({ key: k, lods: [] });
+      producePending.push({ kind: kinds.length - 1, k, shape, sz });
     } else {
       const a = ARCHETYPES[k];
       const ref = refSize.get(k);
@@ -356,7 +354,6 @@ export async function loadProducts(
   // everything is parented to `group`, which joins the scene only after its pipelines are compiled
   const group = new Group();
   group.name = 'products';
-  for (const k of kinds) for (const l of k.lods) group.add(l.mesh);
 
   // ---- units, blocks, tags, contact shadows, impostors
   const units: Units = {
@@ -433,25 +430,28 @@ export async function loadProducts(
       const shape = PRODUCE[pk.slice(2)]!;
       const bin = binsByKey.get(`${slot.shelfId}/${slot.level}/${slot.slot}`);
       const tints = shape.tints.map((t) => tintRGB(t));
-      const unitData = (r: () => number): number[] => {
+      const sk = shape.skin;
+      const unitData = (r: () => number, occl: number): number[] => {
         const t = tints[Math.floor(r() * tints.length)]!;
-        const b = 0.92 + r() * 0.14;
+        // value jitter per piece, plus a small hue drift (riper / greener pieces)
+        const b = 0.9 + r() * 0.16;
+        const hue = (r() - 0.5) * 0.08;
         return [
-          0,
-          0,
-          0,
-          0,
+          sk.bump,
+          sk.freq,
+          sk.warp,
+          sk.speck,
           shape.rough,
-          0,
+          sk.mottle,
           0,
           hl,
-          t[0] * b,
+          t[0] * b * (1 + hue),
           t[1] * b,
-          t[2] * b,
+          t[2] * b * (1 - hue),
           1,
           1,
           r() * 100,
-          1,
+          occl,
           1,
         ];
       };
@@ -479,7 +479,8 @@ export async function loadProducts(
         return L.multiply(SC.makeScale(sj, sj * (0.94 + r() * 0.12), sj));
       };
       if (bin) {
-        // crate pile: mound + one dense top layer + a few on top
+        // crate pile (rule 8): items hex-packed and nestled into each other on a dome that rises from just
+        // under the rim to a heap above it, a second layer on the crown, a dark pile surface underneath
         const C = new Matrix4().set(
           ...(bin.m.slice(0, 4) as [number, number, number, number]),
           ...(bin.m.slice(4, 8) as [number, number, number, number]),
@@ -490,47 +491,59 @@ export async function loadProducts(
           1,
         );
         const [BW, BH, BD] = bin.size;
-        const fx = foot[0] * 0.98;
-        const fz = foot[2] * 0.98;
         const ih = foot[1];
-        const H = (x: number, z: number): number => {
-          const a = 1 - Math.pow((2 * x) / BW, 2);
-          const b = 1 - Math.pow((2 * z) / BD, 2);
-          return bin.floorY + BH * 0.5 + 0.045 * Math.max(0, a) * Math.max(0, b);
+        // touching, not interpenetrating (intersection seams read as cracks)
+        const nest = shape.nest ?? 1.05;
+        let fx = foot[0] * nest;
+        let fz = foot[2] * nest;
+        const heap = Math.min(0.07, ih * 0.9);
+        const dome = (x: number, z: number): number => {
+          const a = Math.max(0, 1 - Math.pow((2 * x) / BW, 2));
+          const b = Math.max(0, 1 - Math.pow((2 * z) / BD, 2));
+          return Math.pow(a * b, 0.55);
         };
-        const nx = Math.max(1, Math.floor(BW / fx));
-        const nz = Math.max(1, Math.floor(BD / fz));
-        for (let iz = 0; iz < nz; iz++)
-          for (let ix = 0; ix < nx; ix++) {
-            const stag = iz % 2 ? 0.5 : 0;
-            if (stag && ix === nx - 1) continue;
-            let x = -BW / 2 + fx * (ix + 0.5 + stag) + (rnd() - 0.5) * fx * 0.18;
-            let z = -BD / 2 + fz * (iz + 0.5) + (rnd() - 0.5) * fz * 0.18;
-            x = Math.max(-BW / 2 + fx / 2, Math.min(BW / 2 - fx / 2, x));
-            z = Math.max(-BD / 2 + fz / 2, Math.min(BD / 2 - fz / 2, z));
-            const y = H(x, z) - ih * 0.3;
-            pushUnit(
-              C.clone().multiply(itemLocal(x, y, z, rnd, 0.35)),
-              unitData(rnd),
-              0,
-              false,
-              bi,
-            );
+        // pile surface (top of the pieces) at (x, z)
+        const H = (x: number, z: number): number =>
+          bin.floorY + BH * 0.88 + heap * dome(x, z) + 0.006 * vnoise(x * 30, z * 30, bi, 7);
+        // fill wall to wall: round the counts, then stretch the spacing a little to fit
+        const nx = Math.max(1, Math.round(BW / fx - 0.1));
+        fx = Math.max(fx * 0.92, Math.min(fx * 1.12, BW / nx));
+        const nz = Math.max(1, Math.round(BD / (fz * 0.866) - 0.1));
+        fz = Math.max(fz * 0.92, Math.min(fz * 1.12, BD / nz / 0.866));
+        const rz = fz * 0.866;
+        const ox = (BW - nx * fx) / 2;
+        const oz = (BD - nz * rz) / 2;
+        const place = (x: number, z: number, lift: number, tilt: number): void => {
+          x = Math.max(-BW / 2 + fx * 0.48, Math.min(BW / 2 - fx * 0.48, x));
+          z = Math.max(-BD / 2 + fz * 0.48, Math.min(BD / 2 - fz * 0.48, z));
+          // the mesh origin is its bottom: sink each piece so its top meets the pile surface
+          const y = H(x, z) - ih * (0.92 - lift);
+          pushUnit(C.clone().multiply(itemLocal(x, y, z, rnd, tilt)), unitData(rnd, 1), 0, false, bi);
+        };
+        for (let iz = 0; iz < nz; iz++) {
+          const stag = iz % 2 ? 0.5 : 0;
+          for (let ix = 0; ix < nx - (stag ? 1 : 0); ix++) {
+            const x = -BW / 2 + ox + fx * (ix + 0.5 + stag) + (rnd() - 0.5) * fx * 0.1;
+            const z = -BD / 2 + oz + rz * (iz + 0.5) + (rnd() - 0.5) * rz * 0.1;
+            place(x, z, 0, 0.5);
           }
-        const extra = Math.floor(nx * nz * 0.18);
-        for (let i = 0; i < extra; i++) {
-          const x = (rnd() - 0.5) * (BW - fx) * 0.8;
-          const z = (rnd() - 0.5) * (BD - fz) * 0.8;
-          pushUnit(
-            C.clone().multiply(itemLocal(x, H(x, z) + ih * 0.35, z, rnd, 0.6)),
-            unitData(rnd),
-            0,
-            false,
-            bi,
-          );
         }
-        // mound surface below the top layer (hides the empty crate, reads as a deep pile)
+        // second layer in the hollows of the crown (where the heap is high), tilted more
+        for (let iz = 0; iz < nz - 1; iz++)
+          for (let ix = 0; ix < nx - 1; ix++) {
+            // centre of a triangle of three pieces below: sits 0.6 of a piece higher
+            const x = -BW / 2 + ox + fx * (ix + 1 + (iz % 2 ? 0.5 : 0)) + (rnd() - 0.5) * fx * 0.08;
+            const z = -BD / 2 + oz + rz * (iz + 0.5 + 1 / 3) + (rnd() - 0.5) * rz * 0.08;
+            if (dome(x, z) < 0.5 || rnd() < 0.3) continue;
+            place(x, z, 0.62, 0.8);
+          }
+        // pile surface below the pieces: the dark gaps between them (hides the empty crate)
         const mc = moundColor(pk.slice(2));
+        // deep crevices: a fraction of the skin colour, greyed (the light inside a pile is neutral, dim)
+        const gap = (c: V3, k: number): V3 => {
+          const y = (c[0] + c[1] + c[2]) / 3;
+          return [0.07 * k * (y + (c[0] - y) * 0.6), 0.07 * k * (y + (c[1] - y) * 0.6), 0.07 * k * (y + (c[2] - y) * 0.6)];
+        };
         const base = mound.pos.length / 3;
         const GX = 7;
         const GZ = 9;
@@ -539,10 +552,10 @@ export async function loadProducts(
           for (let i = 0; i <= GX; i++) {
             const x = -BW / 2 + (BW * i) / GX;
             const z = -BD / 2 + (BD * j) / GZ;
-            v.set(x, H(x * 0.92, z * 0.92) - ih * 0.25, z).applyMatrix4(C);
+            v.set(x, H(x * 0.94, z * 0.94) - ih * 1.02, z).applyMatrix4(C);
             mound.pos.push(v.x, v.y, v.z);
-            const n = 0.8 + 0.2 * vnoise(x * 40, z * 40, bi, 3);
-            mound.col.push(mc[0] * n, mc[1] * n, mc[2] * n, 1);
+            const n = 0.75 + 0.25 * vnoise(x * 40, z * 40, bi, 3);
+            mound.col.push(...gap(mc, n), 1);
           }
         for (let j = 0; j < GZ; j++)
           for (let i = 0; i < GX; i++) {
@@ -550,23 +563,27 @@ export async function loadProducts(
             mound.idx.push(a, a + GX + 1, a + 1, a + 1, a + GX + 1, a + GX + 2);
           }
         localMin = new Vector3(-BW / 2, bin.floorY, -BD / 2);
-        localMax = new Vector3(BW / 2, bin.floorY + BH + 0.06, BD / 2);
+        localMax = new Vector3(BW / 2, bin.floorY + BH + heap + 0.02, BD / 2);
         M.copy(C);
       } else {
-        // loose produce on a chiller deck: grid of cells, lying items two layers deep
+        // loose produce on a chiller deck: a jittered bed, round items get a partial second layer in
+        // the hollows where the deck leaves room (piles, not a grid)
         const len = foot[2];
         const nrows = shape.lying ? Math.max(1, Math.floor((rows * d) / len)) : rows;
-        const layers = shape.lying ? 2 : 1;
-        const cw = shape.lying ? w * 1.02 : w + UNIT_GAP;
+        const layers = shape.lying || foot[1] * 1.7 < level.clearance - 0.03 ? 2 : 1;
+        const cw = shape.lying ? w * 1.02 : w * 0.96 + UNIT_GAP;
+        const rl = shape.lying ? len + ROW_GAP : len * 0.9;
         for (let L2 = 0; L2 < layers; L2++)
-          for (let r = 0; r < nrows; r++)
+          for (let r = 0; r < nrows - (L2 && !shape.lying ? 1 : 0); r++)
             for (let f = 0; f < facings - (L2 ? 1 : 0); f++) {
-              const x = -bw / 2 + cw * (f + 0.5 + L2 * 0.5) + (rnd() - 0.5) * 0.004;
-              const z = -(r * (len + ROW_GAP) + len / 2) - 0.004;
-              const y = L2 * foot[1] * 0.8;
+              if (L2 && !shape.lying && rnd() < 0.35) continue;
+              const stag = !shape.lying && r % 2 ? 0.25 : 0;
+              const x = -bw / 2 + cw * (f + 0.5 + L2 * 0.5 + stag) + (rnd() - 0.5) * cw * (shape.lying ? 0.06 : 0.18);
+              const z = -(r * rl + len / 2 + (L2 && !shape.lying ? rl * 0.5 : 0)) - 0.004 + (rnd() - 0.5) * rl * 0.12;
+              const y = L2 * foot[1] * (shape.lying ? 0.8 : 0.62);
               pushUnit(
-                M.clone().multiply(itemLocal(x, y, z, rnd, shape.lying ? 0.15 : 0.12)),
-                unitData(rnd),
+                M.clone().multiply(itemLocal(Math.min(bw / 2 - cw * 0.45, x), y, z, rnd, shape.lying ? 0.15 : 0.3)),
+                unitData(rnd, 0.6),
                 L2 ? 0 : r,
                 false,
                 bi,
@@ -709,6 +726,19 @@ export async function loadProducts(
     });
   }
 
+  // ---- produce layers sized to the piles just built
+  const unitsPerKind = new Map<number, number>();
+  for (const b of blocks) unitsPerKind.set(b.kind, (unitsPerKind.get(b.kind) ?? 0) + b.u1 - b.u0);
+  for (const pp of producePending) {
+    const n = unitsPerKind.get(pp.kind) ?? 0;
+    kinds[pp.kind]!.lods = [
+      new Layer(produceGeometry(pp.shape.build(pp.sz, 0)), prodMat, Math.max(1, Math.min(n, 4000)), `produce-${pp.k}-lod0`),
+      new Layer(produceGeometry(pp.shape.build(pp.sz, 1)), prodMat, Math.max(1, Math.min(n, 9000)), `produce-${pp.k}-lod1`),
+      new Layer(produceGeometry(pp.shape.build(pp.sz, 2)), prodMat, Math.max(1, Math.min(n, 9000)), `produce-${pp.k}-lod2`),
+    ];
+  }
+  for (const k of kinds) for (const l of k.lods) group.add(l.mesh);
+
   // ---- static layers: tags, contact shadows, mounds
   const staticLayer = (
     geo: BufferGeometry,
@@ -742,9 +772,10 @@ export async function loadProducts(
 
   if (mound.idx.length) {
     const mg = produceGeometry(mound);
-    const mm = new MeshStandardNodeMaterial();
+    // the gaps between pieces: diffuse from the probes only (no env diffuse on top), matte
+    const mm = withEnvDiffuse(new MeshStandardNodeMaterial(), probeWeight.oneMinus());
     mm.colorNode = vertexColor().rgb;
-    mm.roughnessNode = float(0.85);
+    mm.roughnessNode = float(0.9);
     mm.emissiveNode = vertexColor().rgb.mul(probeIrradiance(normalWorld));
     const mesh = new Mesh(mg, mm);
     mesh.name = 'produce-mounds';
@@ -804,6 +835,9 @@ export async function loadProducts(
   let rowsNear0 = MAX_ROWS_NEAR;
   /** Budget squeeze beyond the minimum LOD radii (0 = none, 1-3 see rebuild). */
   let squeeze = 0;
+  /** Last budget resort: produce LOD radii scale (LOD1->2 radius first, down to 0.5; then LOD0->1, to 0.75). */
+  let pMid = 1;
+  let pNear = 1;
   let near = NEAR0;
   let mid = MID0;
   let dirty = true;
@@ -836,7 +870,9 @@ export async function loadProducts(
       const dist = cam.distanceTo(b.center);
       if (b.produce) {
         if (dist > produceFar || !visible(b, dist)) continue;
-        const layer = kinds[b.kind]!.lods[dist < near ? 0 : 1];
+        // produce keeps its anatomy a little further out than packs (piles are seen from above, close)
+        const pl = kinds[b.kind]!.lods;
+        const layer = pl[dist < Math.max(near * 1.15, 1.6 * pNear) ? 0 : dist < Math.max(mid, 4.5 * pMid) ? 1 : 2]!;
         for (let i = b.u0; i < b.u1; i++) layer.push(units.mats, units.data, i);
         continue;
       }
@@ -844,7 +880,7 @@ export async function loadProducts(
         if (b.impostor >= 0) impLayer.push(impMats, impData, b.impostor);
         else if (dist < produceFar && visible(b, dist)) {
           // low/flat packs on tilted racks: no card (it would be a sliver); front rows as LOD1 mesh
-          const l1 = kinds[b.kind]!.lods[1];
+          const l1 = kinds[b.kind]!.lods[1]!;
           for (let i = b.u0; i < b.u1; i++)
             if (units.row[i]! < farRows) l1.push(units.mats, units.data, i);
         }
@@ -859,7 +895,7 @@ export async function loadProducts(
         const r = units.row[i]!;
         if (r >= maxRow && !(units.behindGap[i] && r < maxRow + 1)) continue;
         const lod = isNear && r === 0 && squeeze < 2 ? 0 : 1;
-        if (!k.lods[lod].push(units.mats, units.data, i)) k.lods[1].push(units.mats, units.data, i);
+        if (!k.lods[lod]!.push(units.mats, units.data, i)) k.lods[1]!.push(units.mats, units.data, i);
       }
     }
     productTris = impLayer.count * 2 + tags.count * 2;
@@ -879,10 +915,14 @@ export async function loadProducts(
       } else if (rowsNear > 1) rowsNear--;
       else if (squeeze < 3) squeeze++;
       else if (mid > 1.6) mid = Math.max(1.6, mid * 0.85); // then far cards come closer
+      else if (pMid > 0.5) pMid = Math.max(0.5, pMid * 0.85); // then produce piles drop to lighter LODs
+      else if (pNear > 0.75) pNear = Math.max(0.75, pNear * 0.9);
       else return finishRebuild();
       dirty = true;
     } else if (productTris < budget * 0.6) {
-      if (mid < midMin) mid = Math.min(midMin, mid * 1.05);
+      if (pNear < 1) pNear = Math.min(1, pNear * 1.05);
+      else if (pMid < 1) pMid = Math.min(1, pMid * 1.05);
+      else if (mid < midMin) mid = Math.min(midMin, mid * 1.05);
       else if (squeeze > 0) squeeze--;
       else if (rowsNear < rowsNear0) rowsNear++;
       else if (near < near0 || mid < mid0) {
@@ -919,6 +959,7 @@ export async function loadProducts(
   updateBudget();
   onTierApplied((tier) => {
     tierNow = tier;
+    produceDetail.value = tier === 'low' ? 0 : 1;
     density = TIERS[tier].density;
     near0 = NEAR0 * Math.sqrt(density);
     mid0 = MID0 * density;
@@ -976,7 +1017,7 @@ export async function loadProducts(
         .slice(0, 8),
       impostors: impLayer.count,
     }),
-    lod: () => ({ near, mid, density }),
+    lod: () => ({ near, mid, density, pNear, pMid }),
     /** Debug: force LOD radii (e.g. setLod(0, 0) shows every block as its far card). */
     setLod: (n: number, m: number) => {
       near = n;
@@ -984,6 +1025,8 @@ export async function loadProducts(
       rebuild();
     },
     canvas: atlas.canvas,
+    /** Debug: the products group (toggle layers by name). */
+    group,
   };
 }
 

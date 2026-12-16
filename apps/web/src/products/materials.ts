@@ -3,25 +3,33 @@
  * Per-instance data (see INSTANCE_STRIDE) picks the label tile, body/cap colours, highlight and shade.
  * Regions (vertex attribute `region`): 0 label print, 1 body colour, 2 cap colour, 3 clear shell, 4 bare metal.
  */
-import { DoubleSide, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Vector4, type Texture, type TextureNode } from 'three/webgpu';
+import { DoubleSide, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Vector4, type Node, type Texture, type TextureNode } from 'three/webgpu';
 import {
   abs,
   attribute,
   clamp,
+  cross,
   dFdx,
   dFdy,
   dot,
+  faceDirection,
   float,
   fract,
+  fwidth,
   length,
   max,
   mix,
+  mx_noise_float,
+  normalLocal,
   normalView,
   normalWorld,
   positionGeometry,
+  positionLocal,
+  positionView,
   positionViewDirection,
   pow,
   select,
+  sign,
   sin,
   smoothstep,
   texture,
@@ -146,15 +154,68 @@ export function clearMaterial(mat: ArchetypeMaterial): MeshStandardNodeMaterial 
   return m;
 }
 
-/** Loose produce: vertex colours x per-instance tint; roughness per instance (iCap.x). */
+/** Micro detail of produce skins: 1 = full, 0 = off (low tier: saves the per-pixel noise contrast). */
+export const produceDetail = uniform(1);
+
+/**
+ * Bump from a procedural height (Mikkelsen, "Bump Mapping Unparametrized Surfaces on the GPU"): the
+ * height's screen-space derivatives tilt the view-space normal. No UVs or tangents needed.
+ */
+function bumpFromHeight(h: Node<'float'>, n: Node<'vec3'>): Node<'vec3'> {
+  const sx = dFdx(positionView);
+  const sy = dFdy(positionView);
+  const r1 = cross(sy, n);
+  const r2 = cross(n, sx);
+  const det = dot(sx, r1).mul(faceDirection);
+  const grad = sign(det).mul(dFdx(h).mul(r1).add(dFdy(h).mul(r2)));
+  return abs(det).mul(n).sub(grad).normalize();
+}
+
+/**
+ * Loose produce (rule 7): vertex colours x per-instance tint, plus procedural skin from per-instance
+ * parameters (produce.ts ProduceSkin):
+ *   iLabel = [bump, freq (1/m), warp (m), speck]   iCap = [rough, mottle, -, highlight]
+ *   iBody = tint                                   iMisc = [shade, seed, pile occlusion, -]
+ * Every unit gets its own low-frequency shape warp (vertex), mottling, spots and micro-normal (pores,
+ * lenticels, potato eyes) seeded by the instance, and an occlusion term that darkens the faces turned
+ * towards the pile (contact shadow between pieces, rule 5).
+ */
 export function produceMaterial(): MeshStandardNodeMaterial {
   const m = withEnvDiffuse(new MeshStandardNodeMaterial(), probeWeight.oneMinus());
   const vc = vertexColor();
-  // vertex alpha = cavity/occlusion baked into the mesh; skin variation is in the vertex colours
-  const albedo = vc.rgb.mul(iBody.rgb).mul(vc.a).mul(iMisc.x);
+  const seed = iMisc.y;
+  const so = vec3(seed.mul(0.731), seed.mul(0.377), seed.mul(0.519));
+  // vertex: per-instance shape irregularity along the (instance-space) normal
+  const warp = mx_noise_float(positionGeometry.mul(24).add(so)).mul(iLabel.z);
+  m.positionNode = positionLocal.add(normalLocal.normalize().mul(warp));
+
+  // fragment: mesh-space coordinates keep the pattern glued to the fruit
+  const p = positionGeometry.add(so);
+  const freq = iLabel.y;
+  // fade micro detail out where a pore is smaller than ~2 px (no sparkle at distance)
+  const px = length(fwidth(positionGeometry));
+  const fade = float(1).sub(smoothstep(0.18, 0.5, px.mul(freq))).mul(produceDetail);
+  const mottle = mx_noise_float(p.mul(38)).mul(iCap.y);
+  const spotN = mx_noise_float(p.mul(freq.mul(0.42)).add(11.3));
+  const spot = smoothstep(0.42, 0.62, spotN).mul(fade.mul(0.7).add(0.3));
+  const fine = mx_noise_float(p.mul(freq));
+  const speck = iLabel.w;
+  const tone = float(1).add(mottle).add(spot.mul(speck));
+  const albedo0 = vc.rgb.mul(iBody.rgb).mul(vc.a).mul(iMisc.x).mul(clamp(tone, 0.35, 1.6));
+  // faces turned down / sideways into the pile see the neighbouring pieces, not the ceiling
+  const occ = mix(float(1), smoothstep(-0.7, 0.45, normalWorld.y).mul(0.5).add(0.5), iMisc.z);
+  const albedo = albedo0.mul(occ);
   m.colorNode = albedo;
-  m.roughnessNode = clamp(iCap.x.add(fract(iMisc.y.mul(0.618)).sub(0.5).mul(0.1)), 0.15, 1);
+  // pores/lenticels: dimples in the height; spots are slightly raised (eyes are sunken)
+  // amplitude ~ bump * 0.08 / freq -> peak slope ~ 0.5 * bump, independent of the pore size
+  const h = fine.mul(0.6).add(spot.mul(sign(speck)).mul(0.4)).mul(iLabel.x).mul(fade).mul(float(0.08).div(freq));
+  m.normalNode = bumpFromHeight(h, normalView);
+  // glossier where the skin is smooth, duller on spots; per-instance offset
+  const rough = iCap.x.add(fract(seed.mul(0.618)).sub(0.5).mul(0.1)).add(spot.mul(abs(speck)).mul(0.25)).add(fine.mul(0.04));
+  m.roughnessNode = clamp(rough, 0.12, 1);
   m.metalnessNode = float(0);
+  // specular is occluded in the crevices too (cheap: scale by the same pile occlusion)
+  m.aoNode = occ;
   m.emissiveNode = highlight().add(probeDiffuse(albedo));
   return m;
 }

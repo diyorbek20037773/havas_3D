@@ -13,7 +13,7 @@
    above the ceiling plane and the outward faces of the building are cut away so no atlas space is wasted.
 3. UV2 "Lightmap" (index 1 -> glTF TEXCOORD_1 -> three.js uv1): smart project, average island scale,
    pack with a texel margin; per atlas one float image, Cycles DIFFUSE bake (direct + indirect, no colour:
-   value = E/pi, see content/RESEARCH.md) on the GPU, OIDN denoise through the compositor, EXR out.
+   value = E/pi, see content/RESEARCH.md) on the GPU, island-aware filter (lm_filter.py; OIDN streaked long thin islands), EXR out.
 4. Irradiance probes: a regular grid of 6 cm cubes (invisible to all other rays) baked in one pass; each
    face holds the irradiance for that axis direction (ambient cube). Probes inside geometry are refilled
    from their neighbours. -> content/build/lightmaps/probes.json + probes.bin (float16).
@@ -34,7 +34,8 @@ import numpy as np
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import common as C  # noqa: E402
+import common as C
+import lm_filter as LF  # noqa: E402
 import lighting  # noqa: E402
 
 OUT = os.path.join(C.BUILD, "lightmaps")
@@ -48,8 +49,8 @@ ATLAS_SIZE = {"arch": 2048, "fix": 4096, "ext": 1024}
 SAMPLE_SCALE = {"arch": 1.0, "fix": 1.0, "ext": 0.5}  # fix at 0.5 (16 spp) left denoiser streaks on panels
 MARGIN_PX = 6
 # Large flat panels lit at grazing angles from the LED lines (hanging signs) stay noisy at the atlas
-# sample count; on their long, thin islands the denoiser turns that noise into streaks across the sign.
-# They are re-baked at REFINE_SCALE x the samples (only their texels: cheap) before the atlas is denoised.
+# sample count. They are re-baked at REFINE_SCALE x the samples (only their texels: cheap) before the atlas
+# is filtered (lm_filter.py, island-aware; it replaced OIDN, which streaked long, thin islands).
 REFINE = {"fix": ("FIX__sign_panel", "FIX__sign_accent", "FIX__banner_yellow")}
 REFINE_SCALE = 16
 ENV_POS = (0.3, 1.65, 4.6)  # main cross aisle, eye height
@@ -821,12 +822,10 @@ def main():
             refine = [o for o in group if o.name in REFINE.get(name, ())]
             rmask, rdt = refine_islands(refine, raw, sz, sc.cycles.samples * REFINE_SCALE)
             dt += rdt
-            den = denoise_exr(raw, os.path.join(OUT, f"{name}.exr"), (sz, sz))
-            if rmask is not None:
-                bpy.data.images.remove(den)
-                paste_refined(os.path.join(OUT, f"{name}.exr"), raw, rmask)
-                den = bpy.data.images.load(os.path.join(OUT, f"{name}.exr"), check_existing=False)
-                den.colorspace_settings.name = "Non-Color"
+            # island-aware filter instead of OIDN (lm_filter.py: OIDN streaked the narrow islands)
+            fst = LF.filter_atlas(name, group, sz, raw, os.path.join(OUT, f"{name}.exr"))
+            den = bpy.data.images.load(os.path.join(OUT, f"{name}.exr"), check_existing=False)
+            den.colorspace_settings.name = "Non-Color"
             a = image_to_np(den)[..., :3]
             lum = 0.2126 * a[..., 0] + 0.7152 * a[..., 1] + 0.0722 * a[..., 2]
             nz = lum[lum > 1e-4]
@@ -834,7 +833,7 @@ def main():
                      "max": float(nz.max())}
             log(f"atlas {name}: baked in {dt}s, {stats}")
             manifest["atlases"][name] = {"size": sz, "exr": f"{name}.exr", "objects": [o.name for o in group], "bakeSeconds": dt,
-                                         "samples": sc.cycles.samples, "stats": stats, **st}
+                                         "samples": sc.cycles.samples, "stats": stats, **st, **fst}
             bpy.data.images.remove(img)
         clear_bake_nodes()
     else:

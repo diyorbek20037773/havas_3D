@@ -5,7 +5,7 @@
 //                          [--base https://localhost:5173]
 //
 // Loads `/?debug=1&quality=<tier>&cam=<id>` for the 5 views of qa/cameras.json plus `shelf1m` (1 m from
-// a full gondola bay) on the high tier, and `aisle` + `shelf1m` again on the low tier (so the low tier
+// a full gondola bay) and `produce1m` (1 m from the produce crates) on the high tier, and `aisle` + `shelf1m` again on the low tier (so the low tier
 // is checked for "cartoon" too), waits until the store and products are loaded, and writes
 // qa/shots/<id>.png (high) / <id>-<tier>.png at 1600x900, qa/shots/stats.json and qa/compare.html
 // (three columns: Blender Cycles test render qa/renders/stage2/<id>.png | Havas web | Korzinka reference
@@ -26,7 +26,7 @@ const opt = (k, d) => {
 };
 const BASE = opt('base', 'https://localhost:5173');
 const cams = JSON.parse(readFileSync(join(ROOT, 'qa', 'cameras.json'), 'utf8'));
-const ALL = [...cams.views.map((v) => v.id), 'shelf1m'];
+const ALL = [...cams.views.map((v) => v.id), 'shelf1m', 'produce1m'];
 const views = opt('views', null)?.split(',') ?? ALL;
 const QUALITY = opt('quality', 'high');
 const LOW = opt('low', opt('views', null) ? '' : 'aisle,shelf1m').split(',').filter(Boolean);
@@ -65,7 +65,7 @@ async function main() {
       // textures, label atlas upload and a few stable frames
       await page.waitForTimeout(3500);
       // the HUD buttons are not part of the comparison picture; the debug overlay stays
-      await page.addStyleTag({ content: '.hud, .minimap, [data-testid="joystick"] { visibility: hidden !important; }' });
+      await page.addStyleTag({ content: '.hud, .minimap, [data-testid="joystick"], [data-testid="scene-note"] { visibility: hidden !important; }' });
       await page.waitForTimeout(700);
       const file = join(OUT, shotName(id, q));
       await page.screenshot({ path: file });

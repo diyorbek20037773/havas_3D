@@ -14,7 +14,7 @@
 //   build      Blender: build_store.py   -> content/build/store_base.blend
 //   materials  Blender: materials.py     -> content/build/store.blend
 //   render     Blender: render_test.py   -> qa/renders/stage2/*.png
-//   bake       Blender: bake_lightmaps.py (lighting.py rig, UV2, Cycles bake + OIDN, probes, store HDR)
+//   bake       Blender: bake_lightmaps.py (lighting.py rig, UV2, Cycles bake + lm_filter.py, probes, store HDR)
 //              -> content/build/store_lit.blend + content/build/lightmaps/   [--size 4096] [--samples 384]
 //   export     Blender: export_gltf.py   -> content/build/web/ (store_raw.glb, store_detail_raw.glb, lm_*.webp, manifest)
 //   optimize   gltf-transform (WebP textures 512 core / 1024 detail, meshopt with 16-bit UVs)
@@ -270,6 +270,9 @@ const STORE_PARTS = [
   { src: 'store_detail_raw.glb', out: 'store_detail', textureSize: 1024 },
 ];
 
+/** Materials covering most of the frame (floor, walls, ceiling, gondola and chiller panels). */
+const LARGE_SURFACES = ['floor_tile', 'wall_paint', 'wall_panel', 'ceiling_tile', 'gondola_paint', 'gondola_back', 'chiller_body', 'checkout_body', 'wood_veneer'];
+
 function optimize() {
   const src = join(BUILD, 'web');
   if (!existsSync(join(src, 'store_raw.glb'))) fail('content/build/web/store_raw.glb missing; run the export step first');
@@ -278,19 +281,35 @@ function optimize() {
   for (const part of STORE_PARTS) {
     const raw = join(src, part.src);
     if (!existsSync(raw)) fail(`content/build/web/${part.src} missing; run the export step first`);
-    // roughness/normal maps at 512 (tiling detail, 1-2 mm/px on the floor)
+    // roughness/normal maps at 512 (tiling detail, 1-2 mm/px on the floor); the rest at the part's size
     const half = join(src, `${part.out}_tmp_resized.glb`);
     gt(['resize', raw, half, '--width', '512', '--height', '512', '--pattern', '*_{rough,normal}*'], 'resize');
+    const size = String(opts['texture-size'] ?? part.textureSize);
+    const sized = join(src, `${part.out}_tmp_sized.glb`);
+    gt(['resize', half, sized, '--width', size, '--height', size], 'resize');
+    // only seen far away or as thin strips (outside the door, ceiling T-bars): 256 is enough
+    const small = join(src, `${part.out}_tmp_small.glb`);
+    gt(['resize', sized, small, '--width', '256', '--height', '256', '--pattern', '{exterior_paving,tbar}_*'], 'resize');
     const opt = join(src, `${part.out}_tmp_opt.glb`);
-    gt(['optimize', half, opt, '--compress', 'false', '--texture-compress', 'webp', '--texture-size', String(opts['texture-size'] ?? part.textureSize),
+    gt(['optimize', small, opt, '--compress', 'false', '--texture-compress', 'false',
       // keep one mesh per (atlas, material): joining would merge meshes of different lightmap atlases
       '--join', 'false', '--instance', 'false', '--flatten', 'false', '--palette', 'false', '--simplify', 'false', '--prune-solid-textures', 'false',
       // TEXCOORD_1 (lightmap UV) is not referenced by any glTF material: keep it
       '--prune-attributes', 'false'], 'optimize');
+    // textures are exported lossless (PNG) and encoded to WebP exactly once here. Albedo of the large
+    // surfaces at high quality: their paint/plaster/terrazzo variation is only 2-3 % (rule 1) and the
+    // default quality flattened it to one colour; the other albedos (small or dark parts) at q86, so the
+    // core glb stays inside the 6 s ready budget. `--formats png` keeps the second pass off the q94 ones.
+    const large = join(src, `${part.out}_tmp_large.glb`);
+    gt(['webp', opt, large, '--pattern', `{${LARGE_SURFACES.join(',')}}_albedo*`, '--quality', '94'], 'webp');
+    const alb = join(src, `${part.out}_tmp_alb.glb`);
+    gt(['webp', large, alb, '--pattern', '*_albedo*', '--formats', 'png', '--quality', '86'], 'webp');
+    const tex = join(src, `${part.out}_tmp_tex.glb`);
+    gt(['webp', alb, tex, '--pattern', '*_{rough,normal,alpha}*', '--formats', 'png'], 'webp');
     // 16-bit UVs: TEXCOORD_1 addresses a 4096 lightmap atlas (12 bit = 1 texel steps -> seams/streaks);
     // TEXCOORD_0 is [0,1]-normalised by export_gltf.py so it quantizes too
     const q = ['--level', 'high', '--quantize-texcoord', '16', '--quantize-position', '14', '--quantize-normal', '10'];
-    gt(['meshopt', opt, join(WEB_ASSETS, `${part.out}.glb`), ...q], 'meshopt');
+    gt(['meshopt', tex, join(WEB_ASSETS, `${part.out}.glb`), ...q], 'meshopt');
     total += statSync(join(WEB_ASSETS, `${part.out}.glb`)).size;
   }
   for (const f of readdirSync(src)) {

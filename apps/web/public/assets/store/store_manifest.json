@@ -5,7 +5,7 @@
  "lightmaps": {
   "arch": {
    "size": 2048,
-   "scale": 2.56747,
+   "scale": 2.42182,
    "files": {
     "full": "lm_arch.webp",
     "half": "lm_arch_half.webp"
@@ -14,7 +14,7 @@
   },
   "fix": {
    "size": 4096,
-   "scale": 3.7128,
+   "scale": 3.45407,
    "files": {
     "full": "lm_fix.webp",
     "half": "lm_fix_half.webp"

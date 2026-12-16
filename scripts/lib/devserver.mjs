@@ -18,7 +18,9 @@ export async function ensureDevServer(root, base = 'https://localhost:5173', tag
   if (await isUp(base)) return () => {};
   console.log(`[${tag}] starting web dev server...`);
   const win = process.platform === 'win32';
-  const child = spawn(win ? 'npm.cmd' : 'npm', ['run', 'dev', '-w', 'apps/web'], {
+  // start it on the port of `base` (5173 may belong to another local project)
+  const port = new URL(base).port || '5173';
+  const child = spawn(win ? 'npm.cmd' : 'npm', ['run', 'dev', '-w', 'apps/web', '--', '--port', port, '--strictPort'], {
     cwd: root,
     stdio: 'ignore',
     shell: win,

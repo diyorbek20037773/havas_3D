@@ -59,13 +59,15 @@ describe('packaging archetypes', () => {
     });
   }
 
-  it('produce shapes: LOD0 <= 1500 tris, LOD1 lighter', () => {
+  it('produce shapes: LOD0 <= 1500 tris, LOD1 lighter, LOD2 no heavier', () => {
     for (const [id, p] of Object.entries(PRODUCE)) {
       const s: V3 = id === 'banana' ? [0.2, 0.08, 0.14] : id === 'grape' ? [0.13, 0.18, 0.1] : [0.08, 0.08, 0.08];
       const t0 = p.build(s, 0).idx.length / 3;
       const t1 = p.build(s, 1).idx.length / 3;
+      const t2 = p.build(s, 2).idx.length / 3;
       expect(t0, id).toBeLessThanOrEqual(1500);
       expect(t1, id).toBeLessThan(t0);
+      expect(t2, id).toBeLessThanOrEqual(t1);
     }
   });
 });

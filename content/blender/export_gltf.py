@@ -196,7 +196,7 @@ def export_glb(path, objs):
     for ob in objs:
         ob.select_set(True)
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_extras=True, export_texcoords=True, export_normals=True,
-                              export_tangents=False, export_materials="EXPORT", export_image_format="WEBP", export_image_quality=88,
+                              export_tangents=False, export_materials="EXPORT", export_image_format="AUTO",
                               export_yup=True, export_apply=False, use_selection=True, export_attributes=False)
 
 
