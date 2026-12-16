@@ -26,7 +26,8 @@ Browsers warn about the self-signed cert; accept it for testing.
    ```bash
    docker compose -f deploy/docker-compose.yml --profile prod run --rm --entrypoint sh certbot -c "rm -r /etc/letsencrypt/live/havas"
    docker compose -f deploy/docker-compose.yml --profile prod run --rm --entrypoint certbot certbot \
-     certonly --webroot -w /var/www/certbot --cert-name havas -d "$DOMAIN" -m "$LETSENCRYPT_EMAIL" --agree-tos --no-eff-email
+     certonly --webroot -w /var/www/certbot --cert-name havas -d "$DOMAIN" -m "$LETSENCRYPT_EMAIL" --agree-tos --no-eff-email \
+     --deploy-hook "chmod 755 /etc/letsencrypt/live /etc/letsencrypt/archive; chown -R 100:101 /etc/letsencrypt/archive/havas"
    docker compose -f deploy/docker-compose.yml --profile prod exec web nginx -s reload
    ```
    Test first with `--dry-run` (the placeholder must be removed before a non-dry run).

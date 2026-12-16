@@ -15,4 +15,6 @@ openssl req -x509 -nodes -newkey rsa:2048 -days 365 \
   -addext "subjectAltName=DNS:$CN,DNS:localhost,IP:127.0.0.1"
 chmod 644 "$DIR/fullchain.pem"
 chmod 600 "$DIR/privkey.pem"
+# nginx runs unprivileged (uid 100 / gid 101 in the nginx image) and must read the key
+chown 100:101 "$DIR/privkey.pem"
 echo "selfsigned: created for $CN"

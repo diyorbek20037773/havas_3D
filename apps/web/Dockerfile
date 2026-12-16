@@ -15,5 +15,6 @@ COPY deploy/nginx/default.conf /etc/nginx/default.conf.template
 COPY deploy/nginx/entrypoint.sh /entrypoint.sh
 COPY deploy/nginx/security.conf /etc/nginx/snippets/security.conf
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
-EXPOSE 80 443
+USER nginx
+EXPOSE 8080 8443
 ENTRYPOINT ["/bin/sh", "/entrypoint.sh"]

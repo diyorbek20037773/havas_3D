@@ -7,7 +7,7 @@ COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 RUN npm ci -w @havas/api --include-workspace-root
 COPY apps/api apps/api
-RUN npm run build -w @havas/api
+RUN npm run build -w @havas/api && find apps/api/dist -name '*.map' -delete
 
 FROM node:22-alpine AS deps
 WORKDIR /repo
@@ -15,7 +15,7 @@ ENV NPM_CONFIG_FETCH_RETRIES=6 NPM_CONFIG_FETCH_RETRY_MINTIMEOUT=2000 NPM_CONFIG
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
-RUN npm ci -w @havas/api --include-workspace-root=false --omit=dev && npm cache clean --force
+RUN npm ci -w @havas/api --include-workspace-root=false --omit=dev && find node_modules -name '*.map' -delete && npm cache clean --force
 
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0 \
