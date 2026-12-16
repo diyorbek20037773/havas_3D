@@ -60,3 +60,10 @@ export function highlightProducts(ids: string[]): void {
   // productWorld.ts and Minimap.tsx react to highlightedIds.
   highlightedIds.value = ids;
 }
+
+// Debug/e2e hook (only with ?debug=1): read the current highlight set.
+if (typeof window !== 'undefined' && new URLSearchParams(location.search).get('debug') === '1') {
+  (window as unknown as { __havasUi?: unknown }).__havasUi = {
+    highlighted: (): string[] => highlightedIds.peek(),
+  };
+}
