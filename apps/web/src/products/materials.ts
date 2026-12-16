@@ -7,6 +7,8 @@ import { DoubleSide, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Vector4, t
 import {
   abs,
   attribute,
+  cameraPosition,
+  cameraViewMatrix,
   clamp,
   cross,
   dFdx,
@@ -27,13 +29,17 @@ import {
   positionLocal,
   positionView,
   positionViewDirection,
+  positionWorld,
   pow,
+  reflect,
+  saturate,
   select,
   sign,
   sin,
   smoothstep,
   texture,
   time,
+  transformNormalByInverseViewMatrix,
   uniform,
   uv,
   vec2,
@@ -195,12 +201,17 @@ export function produceMaterial(): MeshStandardNodeMaterial {
   // fade micro detail out where a pore is smaller than ~2 px (no sparkle at distance)
   const px = length(fwidth(positionGeometry));
   const fade = float(1).sub(smoothstep(0.18, 0.5, px.mul(freq))).mul(produceDetail);
-  const mottle = mx_noise_float(p.mul(38)).mul(iCap.y);
+  // second, coarser skin octave (orange-peel dimples, apple russet, potato skin): ~3x the pore size, so it
+  // still reads at 1 m where the pores themselves are sub-pixel
+  const fade2 = float(1).sub(smoothstep(0.25, 0.7, px.mul(freq).mul(0.3))).mul(produceDetail);
+  const coarse = mx_noise_float(p.mul(freq.mul(0.3)).add(5.7));
+  // faint per-piece blotches (blush, bruises, ripeness) at two scales
+  const mottle = mx_noise_float(p.mul(38)).add(mx_noise_float(p.mul(11).add(3.1)).mul(0.8)).mul(iCap.y);
   const spotN = mx_noise_float(p.mul(freq.mul(0.42)).add(11.3));
   const spot = smoothstep(0.42, 0.62, spotN).mul(fade.mul(0.7).add(0.3));
   const fine = mx_noise_float(p.mul(freq));
   const speck = iLabel.w;
-  const tone = float(1).add(mottle).add(spot.mul(speck));
+  const tone = float(1).add(mottle).add(spot.mul(speck)).add(coarse.mul(0.04).mul(fade2));
   const albedo0 = vc.rgb.mul(iBody.rgb).mul(vc.a).mul(iMisc.x).mul(clamp(tone, 0.35, 1.6));
   // faces turned down / sideways into the pile see the neighbouring pieces, not the ceiling
   const occ = mix(float(1), smoothstep(-0.7, 0.45, normalWorld.y).mul(0.5).add(0.5), iMisc.z);
@@ -208,16 +219,57 @@ export function produceMaterial(): MeshStandardNodeMaterial {
   m.colorNode = albedo;
   // pores/lenticels: dimples in the height; spots are slightly raised (eyes are sunken)
   // amplitude ~ bump * 0.08 / freq -> peak slope ~ 0.5 * bump, independent of the pore size
-  const h = fine.mul(0.6).add(spot.mul(sign(speck)).mul(0.4)).mul(iLabel.x).mul(fade).mul(float(0.08).div(freq));
-  m.normalNode = bumpFromHeight(h, normalView);
-  // glossier where the skin is smooth, duller on spots; per-instance offset
-  const rough = iCap.x.add(fract(seed.mul(0.618)).sub(0.5).mul(0.1)).add(spot.mul(abs(speck)).mul(0.25)).add(fine.mul(0.04));
-  m.roughnessNode = clamp(rough, 0.12, 1);
+  const hFine = fine.mul(0.6).add(spot.mul(sign(speck)).mul(0.4)).mul(fade).mul(float(0.08).div(freq));
+  const hCoarse = coarse.mul(fade2).mul(float(0.08 * 0.55).div(freq.mul(0.3)));
+  const h = hFine.add(hCoarse).mul(iLabel.x);
+  const nView = bumpFromHeight(h, normalView);
+  m.normalNode = nView;
+  // glossier where the skin is smooth, duller on spots; patchy wax (coarse octave); per-instance offset.
+  // Pores below pixel size still scatter: the faded-out bump turns into roughness (no plastic-smooth skin at
+  // distance)
+  const rough = iCap.x
+    .add(fract(seed.mul(0.618)).sub(0.5).mul(0.1))
+    .add(spot.mul(abs(speck)).mul(0.25))
+    .add(fine.mul(0.04))
+    .add(coarse.mul(0.07))
+    .add(float(1).sub(fade).mul(iLabel.x).mul(0.12));
+  const roughC = clamp(rough, 0.12, 1);
+  m.roughnessNode = roughC;
   m.metalnessNode = float(0);
   // specular is occluded in the crevices too (cheap: scale by the same pile occlusion)
   m.aoNode = occ;
-  m.emissiveNode = highlight().add(probeDiffuse(albedo));
+  m.emissiveNode = highlight().add(probeDiffuse(albedo)).add(ledHighlight(nView, roughC, occ));
   return m;
+}
+
+/** Ceiling LED lines (store_layout.json ceiling.lightLines: y 3.55 m, mostly along z, ~3.2 m apart in x). */
+const LED_Y = 3.55;
+const LED_X0 = 1.9;
+const LED_PERIOD = 3.2;
+/** LED line radiance relative to the up-facing probe light (E/pi) under it. */
+export const produceLedGain = uniform(8);
+
+/**
+ * Glossy reflection of the ceiling LED lines on produce skins (rule 7: wax, gloss). The store HDR holds the
+ * lines too, but they are a few texels wide in the 2048 equirect and the PMREM blurs them away at skin
+ * roughness (0.15-0.45), which left every piece matte. Analytic stand-in: the reflected ray is intersected
+ * with the ceiling plane and tested against the line pattern; the streak widens (and dims) with roughness
+ * and distance; Schlick fresnel; scaled by the local up-facing probe light (dark under shelves) and the
+ * pile occlusion.
+ */
+function ledHighlight(nView: Node<'vec3'>, rough: Node<'float'>, occ: Node<'float'>): Node<'vec3'> {
+  const nW = transformNormalByInverseViewMatrix(nView, cameraViewMatrix);
+  const vW = cameraPosition.sub(positionWorld).normalize();
+  const r = reflect(vW.negate(), nW);
+  const t = float(LED_Y).sub(positionWorld.y).div(max(r.y, 0.05));
+  const hitX = positionWorld.x.add(r.x.mul(t));
+  const d = abs(fract(hitX.sub(LED_X0).div(LED_PERIOD).add(0.5)).sub(0.5)).mul(LED_PERIOD);
+  const w = float(0.05).add(rough.mul(rough).mul(t).mul(1.2));
+  const streak = float(1).sub(smoothstep(w.mul(0.35), w, d)).mul(float(0.05).div(w));
+  // only the lines nearly overhead (a convex skin reflects the whole ceiling; more lines read as stripes)
+  const up = smoothstep(0.4, 0.8, r.y);
+  const fres = float(0.04).add(pow(float(1).sub(saturate(dot(nW, vW))), 5).mul(0.96));
+  return probeIrradiance(vec3(0, 1, 0)).mul(produceLedGain).mul(streak.mul(up).mul(fres).mul(occ));
 }
 
 /** Far LOD card: front print repeated facings x stack, alpha-cut silhouette. */

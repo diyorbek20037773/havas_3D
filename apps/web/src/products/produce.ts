@@ -328,8 +328,8 @@ function calyx(m: ProduceMesh, s: V3, o: { n: number; reach: number; width: numb
 
 export const PRODUCE: Record<string, ProduceShape> = {
   apple: {
-    rough: 0.4,
-    skin: { bump: 0.25, freq: 700, warp: 0.0016, speck: 0.4, mottle: 0.14 },
+    rough: 0.3,
+    skin: { bump: 0.3, freq: 700, warp: 0.0016, speck: 0.55, mottle: 0.16 },
     tints: ['#ffffff', '#f2e4dc', '#ffe9d0', '#e8d4d0', '#f6eadc'],
     build: withParts(
       round(
@@ -353,8 +353,8 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   tomato: {
-    rough: 0.28,
-    skin: { bump: 0.08, freq: 400, warp: 0.0012, speck: 0, mottle: 0.1 },
+    rough: 0.17,
+    skin: { bump: 0.06, freq: 400, warp: 0.0012, speck: 0, mottle: 0.12 },
     tints: ['#ffffff', '#ffe8de', '#f4dcd4', '#fff0e0'],
     build: withParts(
       round(
@@ -377,7 +377,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   orange: {
-    rough: 0.5,
+    rough: 0.36,
     skin: { bump: 0.55, freq: 900, warp: 0.0012, speck: 0.08, mottle: 0.08 },
     tints: ['#ffffff', '#fff0dc', '#ffe4c8', '#f8ecd8'],
     build: round(
@@ -394,7 +394,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   mandarin: {
-    rough: 0.46,
+    rough: 0.36,
     skin: { bump: 0.5, freq: 850, warp: 0.0014, speck: 0.06, mottle: 0.1 },
     tints: ['#ffffff', '#fff0dc', '#ffe6cc'],
     build: round(
@@ -408,7 +408,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   lemon: {
-    rough: 0.48,
+    rough: 0.36,
     skin: { bump: 0.55, freq: 850, warp: 0.0012, speck: 0.05, mottle: 0.1 },
     tints: ['#ffffff', '#f6f6e0', '#fff4d8'],
     build: round(
@@ -422,7 +422,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   pear: {
-    rough: 0.5,
+    rough: 0.44,
     skin: { bump: 0.15, freq: 500, warp: 0.0018, speck: -0.3, mottle: 0.18 },
     tints: ['#ffffff', '#f4ecd0', '#e8ecd0'],
     build: withParts(
@@ -499,7 +499,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
   },
   potato: {
     rough: 0.9,
-    skin: { bump: 0.45, freq: 240, warp: 0.0045, speck: -0.45, mottle: 0.22 },
+    skin: { bump: 0.5, freq: 240, warp: 0.0045, speck: -0.6, mottle: 0.24 },
     tints: ['#ffffff', '#f0e4d4', '#e4d4c0', '#f6ead8', '#ead8c0'],
     build: round(
       (_th, _t, n) => {
@@ -542,7 +542,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   pepper: {
-    rough: 0.2,
+    rough: 0.14,
     skin: { bump: 0.05, freq: 150, warp: 0.0022, speck: 0, mottle: 0.06 },
     tints: ['#ffffff', '#ffd8b0', '#d8f0a0', '#ffe080', '#ffe8d8'],
     build: withParts(
@@ -573,7 +573,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     build: (s, lod) => {
       const m = empty();
       blob(m, [s[0] * 0.94, s[1] * 0.96, s[2] * 0.94], {
-        ...RES(lod, [12, 18], [7, 11]),
+        ...RES(lod, [12, 18], [8, 12]),
         r: (t) => Math.sin(Math.PI * t),
         color: (th, t, n) => {
           const vein = Math.pow(Math.abs(Math.sin(th * 6 + t * 3 + n * 2)), 12);
@@ -593,7 +593,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
         const top = 0.55 + 0.2 * hash3(k, 3, 1, 5);
         sheet(
           m,
-          lod === 2 ? 4 : lod ? 6 : 8,
+          lod === 2 ? 4 : lod ? 7 : 10,
           lod === 2 ? 3 : lod ? 4 : 5,
           (u, v) => {
             const th = a0 + (u - 0.5) * span;
@@ -632,7 +632,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   cucumber: {
-    rough: 0.42,
+    rough: 0.36,
     skin: { bump: 0.5, freq: 260, warp: 0.0018, speck: 0.22, mottle: 0.16 },
     lying: true,
     tints: ['#ffffff', '#e8f0d8', '#dce8cc'],
@@ -645,7 +645,7 @@ export const PRODUCE: Record<string, ProduceShape> = {
     ),
   },
   eggplant: {
-    rough: 0.24,
+    rough: 0.17,
     skin: { bump: 0.04, freq: 200, warp: 0.002, speck: 0, mottle: 0.1 },
     lying: true,
     tints: ['#ffffff', '#f0e8f0', '#e8e0e8'],

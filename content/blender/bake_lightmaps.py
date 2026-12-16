@@ -43,10 +43,13 @@ NOT_BAKED = {"alu_frame", "chiller_trim", "brushed_steel", "chrome", "wire_mesh"
              "sign_text", "banner_yellow_text", "banner_accent", "banner_ink", "tbar", "track_black",
              "led_diffuser", "chiller_led", "led_spot", "screen_glow", "glass", "acrylic", "glass_dark"}
 DROP = {"shell"}
-ATLAS_SIZE = {"arch": 2048, "fix": 4096, "ext": 1024}
-# samples per atlas relative to --samples: the fixture atlas is 4x the pixels of arch and its many small
-# islands are smoothed by the denoiser; arch (floor/ceiling/walls, large smooth gradients) gets the full count
-SAMPLE_SCALE = {"arch": 1.0, "fix": 1.0, "ext": 0.5}  # fix at 0.5 (16 spp) left denoiser streaks on panels
+ATLAS_SIZE = {"arch": 2048, "fix": 3072, "ext": 1024}
+# Packing margin (texels per island side) where the 6 px @ 4096 default does not fit. The fixture atlas has
+# ~12k mostly thin islands, so the margins, not the surfaces, filled it: 4096 @ 6 px packed 34.8 texels/m
+# at 19 % fill; 3072 @ 3 px (as arch) keeps ~34 texels/m with 56 % of the pixels (smaller download, phones).
+ATLAS_MARGIN = {"fix": 3}
+# samples per atlas relative to --samples (lm_filter.py smooths the residual noise island by island)
+SAMPLE_SCALE = {"arch": 1.0, "fix": 1.0, "ext": 0.5}
 MARGIN_PX = 6
 # Large flat panels lit at grazing angles from the LED lines (hanging signs) stay noisy at the atlas
 # sample count. They are re-baked at REFINE_SCALE x the samples (only their texels: cheap) before the atlas
@@ -324,7 +327,7 @@ def pack_atlas(objs, size, margin):
     return d
 
 
-def make_uv2(objs, size):
+def make_uv2(objs, size, margin=None):
     """Smart-project every object on its own, rescale its islands to metres (uniform texel density across
     objects), then pack all objects of the atlas together with one uniform scale and a texel margin."""
     vl = bpy.context.view_layer
@@ -352,7 +355,7 @@ def make_uv2(objs, size):
         lm.data.foreach_get("uv", buf)
         lm.data.foreach_set("uv", buf * k)
     bpy.ops.object.select_all(action="DESELECT")
-    pack_atlas(objs, size, max(2, round(MARGIN_PX * size / 4096)))
+    pack_atlas(objs, size, margin if margin is not None else max(2, round(MARGIN_PX * size / 4096)))
     dens = [math.sqrt(_uv_area(o.data) * size * size / max(1e-9, sum(p.area for p in o.data.polygons))) for o in objs]
     # texel density report
     area3 = sum(p.area for ob in objs for p in ob.data.polygons)
@@ -363,7 +366,7 @@ def make_uv2(objs, size):
 
 
 # ----------------------------------------------------------------------------------------------
-# bake + denoise
+# bake
 
 
 LM_NODE = "HAVAS_LM"
@@ -441,8 +444,8 @@ def bake(objs, img, margin, uv_layer="Lightmap"):
 
 def refine_islands(objs, raw_path, size, samples):
     """Re-bakes `objs` (already in the atlas) at `samples` into a scratch image and pastes their texels
-    (island interiors + half the packing margin) over the raw atlas at `raw_path`. Returns the texel mask
-    (for paste_refined after the denoiser) and the bake seconds."""
+    (island interiors + half the packing margin) over the raw atlas at `raw_path` (before lm_filter.py).
+    Returns the texel mask and the bake seconds."""
     if not objs:
         return None, 0.0
     sc = bpy.context.scene
@@ -465,25 +468,6 @@ def refine_islands(objs, raw_path, size, samples):
     return mask, dt
 
 
-def paste_refined(den_path, raw_path, mask):
-    """OIDN (image only, no albedo/normal guides) turns the residual noise of long, thin islands into
-    streaks along them. The refined texels are already clean enough: put them back over the denoised
-    atlas with a 3x3 box filter restricted to the refined mask (no bleeding from neighbour islands)."""
-    if mask is None:
-        return
-    raw = C.read_float_image(raw_path)[..., :3]
-    den = C.read_float_image(den_path)
-    m = mask.astype(np.float32)
-
-    def box(a):
-        p = np.pad(a, [(1, 1), (1, 1)] + [(0, 0)] * (a.ndim - 2))
-        return sum(p[1 + dy:p.shape[0] - 1 + dy, 1 + dx:p.shape[1] - 1 + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1))
-
-    smooth = box(raw * m[..., None]) / np.maximum(box(m), 1e-6)[..., None]
-    den[mask, :3] = smooth[mask]
-    C.write_float_image(den_path, den)
-
-
 def image_to_np(img):
     w, h = img.size
     a = np.empty(w * h * 4, np.float32)
@@ -494,72 +478,6 @@ def image_to_np(img):
 def save_exr(img, path):
     """Linear float32 EXR, bit-exact (see C.write_float_image: bpy Image.save() sRGB-encodes float buffers)."""
     C.write_float_image(path, image_to_np(img)[::-1])
-
-
-def denoise_exr(src, dst, size_xy):
-    """OIDN through the compositor (Blender 5.x node-group compositor). Renders an empty frame at the image size."""
-    sc = bpy.context.scene
-    saved = (sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage, sc.cycles.samples, sc.camera,
-             sc.render.use_compositing, sc.compositing_node_group)
-    excluded = []
-    for lc in bpy.context.view_layer.layer_collection.children:
-        if not lc.exclude:
-            lc.exclude = True
-            excluded.append(lc)
-    cam = bpy.data.objects.get("HAVAS_DENOISE_CAM")
-    if cam is None:
-        cam = bpy.data.objects.new("HAVAS_DENOISE_CAM", bpy.data.cameras.new("HAVAS_DENOISE_CAM"))
-        sc.collection.objects.link(cam)
-    world = sc.world
-    sc.world = None
-    ng = bpy.data.node_groups.new("HAVAS_LM_DENOISE", "CompositorNodeTree")
-    ng.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
-    src_img = bpy.data.images.load(src, check_existing=False)
-    src_img.colorspace_settings.name = "Non-Color"
-    ni = ng.nodes.new("CompositorNodeImage")
-    ni.image = src_img
-    dn = ng.nodes.new("CompositorNodeDenoise")
-    for k, v in (("HDR", True),):
-        if k in dn.inputs:
-            dn.inputs[k].default_value = v
-    for k in ("Prefilter", "Quality"):
-        s = dn.inputs.get(k)
-        if s is not None and hasattr(s, "default_value"):
-            try:
-                s.default_value = "Accurate" if k == "Prefilter" else "High"
-            except (TypeError, ValueError):
-                pass
-    go = ng.nodes.new("NodeGroupOutput")
-    ng.links.new(ni.outputs["Image"], dn.inputs["Image"])
-    ng.links.new(dn.outputs["Image"], go.inputs[0])
-    sc.compositing_node_group = ng
-    sc.render.use_compositing = True
-    sc.render.resolution_x, sc.render.resolution_y = size_xy
-    sc.render.resolution_percentage = 100
-    sc.cycles.samples = 1
-    sc.camera = cam
-    vs = sc.view_settings
-    prev_vt = vs.view_transform
-    vs.view_transform = "Standard"
-    imgs = sc.render.image_settings
-    imgs.file_format = "OPEN_EXR"
-    imgs.color_depth = "32"
-    imgs.exr_codec = "ZIP"
-    bpy.ops.render.render()
-    rr = bpy.data.images["Render Result"]
-    rr.save_render(dst, scene=sc)
-    # restore
-    vs.view_transform = prev_vt
-    sc.world = world
-    for lc in excluded:
-        lc.exclude = False
-    (sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage, sc.cycles.samples, sc.camera,
-     sc.render.use_compositing, sc.compositing_node_group) = saved
-    bpy.data.node_groups.remove(ng)
-    bpy.data.images.remove(src_img)
-    out = bpy.data.images.load(dst, check_existing=False)
-    out.colorspace_settings.name = "Non-Color"
-    return out
 
 
 # ----------------------------------------------------------------------------------------------
@@ -800,7 +718,7 @@ def main():
         manifest["atlases"] = {}
         for name, group in atlases.items():
             if name not in only:
-                st = make_uv2(group, min(size, ATLAS_SIZE[name]) if name != "ext" else ATLAS_SIZE["ext"])
+                st = make_uv2(group, min(size, ATLAS_SIZE[name]) if name != "ext" else ATLAS_SIZE["ext"], ATLAS_MARGIN.get(name))
                 old = prev.get(name, {})
                 if (old.get("islands"), old.get("texels_per_m")) != (st["islands"], st["texels_per_m"]):
                     # smart_project/chunking is not bit-stable between runs: a skipped atlas whose UV2 moved
@@ -812,7 +730,7 @@ def main():
                 continue
             sz = min(size, ATLAS_SIZE[name]) if name != "ext" else ATLAS_SIZE["ext"]
             t0 = time.time()
-            st = make_uv2(group, sz)
+            st = make_uv2(group, sz, ATLAS_MARGIN.get(name))
             log(f"atlas {name}: {len(group)} objects, uv2 {time.time() - t0:.1f}s, {st}")
             img = bpy.data.images.new(f"LM_{name}", sz, sz, alpha=False, float_buffer=True)
             sc.cycles.samples = max(16, int(samples * SAMPLE_SCALE[name]))
@@ -838,7 +756,7 @@ def main():
         clear_bake_nodes()
     else:
         for name, group in atlases.items():
-            make_uv2(group, ATLAS_SIZE[name])
+            make_uv2(group, ATLAS_SIZE[name], ATLAS_MARGIN.get(name))
     if "probes" in steps:
         manifest["probes"] = bake_probes(layout, psamples)
     if "env" in steps:
