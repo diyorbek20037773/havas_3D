@@ -21,10 +21,11 @@ import {
   PMREMGenerator,
   SRGBColorSpace,
   TextureLoader,
-  type Texture,
+  Texture,
   type WebGPURenderer,
 } from 'three/webgpu';
 import { withEnvDiffuse } from './envDiffuse';
+import { bitmapFrom, readWithProgress, take } from './prefetch';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -77,8 +78,14 @@ function toBaked(src: MeshStandardMaterial): MeshStandardNodeMaterial {
 }
 
 const texLoader = new TextureLoader();
-function loadLightmap(url: string): Promise<Texture> {
-  return texLoader.loadAsync(url).then((t) => {
+/** Half lightmaps gate "ready": prefetched, decoded off the main thread. Full ones (after ready) as before. */
+function loadLightmap(url: string, early = false): Promise<Texture> {
+  const tp = early
+    ? take(url)
+        .then(bitmapFrom)
+        .then((b) => new Texture(b as unknown as HTMLImageElement))
+    : texLoader.loadAsync(url);
+  return tp.then((t) => {
     t.channel = 1;
     t.flipY = false; // glTF UV convention (export flips V)
     t.colorSpace = SRGBColorSpace;
@@ -102,7 +109,7 @@ export interface BakedStore {
 
 export async function fetchStoreManifest(): Promise<StoreManifest | null> {
   try {
-    const r = await fetch(STORE_BASE + 'store_manifest.json');
+    const r = await take(STORE_BASE + 'store_manifest.json');
     if (!r.ok) return null;
     return (await r.json()) as StoreManifest;
   } catch {
@@ -119,11 +126,13 @@ export async function loadBakedStore(
   const atlasNames = Object.keys(manifest.lightmaps);
   const first = atlasNames.map((a) => {
     const info = manifest.lightmaps[a]!;
-    return loadLightmap(STORE_BASE + (info.files.half ?? info.files.full));
+    return loadLightmap(STORE_BASE + (info.files.half ?? info.files.full), true);
   });
+  const glbUrl = STORE_BASE + manifest.glb;
   const [gltf, ...lms] = await Promise.all([
-    loader.loadAsync(STORE_BASE + manifest.glb, (e) => {
-      if (e.total) onProgress?.(e.loaded / e.total);
+    take(glbUrl).then(async (r) => {
+      if (!r.ok) throw new Error(`${glbUrl}: ${r.status}`);
+      return loader.parseAsync(await readWithProgress(r, onProgress), STORE_BASE);
     }),
     ...first,
   ]);

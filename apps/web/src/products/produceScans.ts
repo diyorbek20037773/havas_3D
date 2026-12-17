@@ -10,8 +10,9 @@ import {
   NoColorSpace,
   SRGBColorSpace,
   TextureLoader,
-  type Texture,
+  Texture,
 } from 'three/webgpu';
+import { bitmapFrom, take } from '../world/prefetch';
 
 export const SCANS_BASE = '/assets/produce/';
 
@@ -50,8 +51,14 @@ export interface ProduceScans {
 }
 
 const loader = new TextureLoader();
-function tex(url: string, srgb: boolean): Promise<Texture> {
-  return loader.loadAsync(url).then((t) => {
+/** `early`: the prefetched half-resolution atlas, decoded off the main thread (it gates "ready"). */
+function tex(url: string, srgb: boolean, early = false): Promise<Texture> {
+  const tp = early
+    ? take(url)
+        .then(bitmapFrom)
+        .then((b) => new Texture(b as unknown as HTMLImageElement))
+    : loader.loadAsync(url);
+  return tp.then((t) => {
     t.flipY = false; // the bake writes v = 1 - v_blender
     t.colorSpace = srgb ? SRGBColorSpace : NoColorSpace;
     t.generateMipmaps = true;
@@ -90,13 +97,13 @@ function geometry(bin: ArrayBuffer, l: LodInfo): BufferGeometry {
 /** Resolves null when the scans are not deployed (the procedural produce stays in use). */
 export async function loadProduceScans(base = SCANS_BASE): Promise<ProduceScans | null> {
   try {
-    const metaRes = await fetch(base + 'produce_scans.json');
+    const metaRes = await take(base + 'produce_scans.json');
     if (!metaRes.ok) return null;
     const meta = (await metaRes.json()) as ScanMeta;
     const [binRes, albedo, nr] = await Promise.all([
-      fetch(base + meta.bin),
-      tex(base + meta.albedoHalf, true),
-      tex(base + meta.nrHalf, false),
+      take(base + meta.bin),
+      tex(base + meta.albedoHalf, true, true),
+      tex(base + meta.nrHalf, false, true),
     ]);
     if (!binRes.ok) return null;
     const bin = await binRes.arrayBuffer();

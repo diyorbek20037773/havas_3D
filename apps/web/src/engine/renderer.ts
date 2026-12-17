@@ -1,4 +1,6 @@
 import { WebGPURenderer } from 'three/webgpu';
+import { startEarlyPrefetch } from '../world/prefetch';
+import { loadMark } from './debugNote';
 
 export type BackendName = 'WebGPU' | 'WebGL2';
 
@@ -23,7 +25,13 @@ export async function createRenderer(
     forceWebGL: parseForceWebGL(search),
   });
   renderer.setSize(window.innerWidth, window.innerHeight, false);
+  // the store's downloads start now: the WebGPU device init below can take seconds in a cold browser
+  startEarlyPrefetch();
+  loadMark('renderer-init-start');
   await renderer.init();
+  loadMark('renderer-ready');
+  if (new URLSearchParams(search).has('debug'))
+    (window as unknown as { __havasRenderer?: unknown }).__havasRenderer = renderer;
   return { renderer, backend: getBackendName(renderer) };
 }
 

@@ -92,7 +92,24 @@ async function compileWith(
  * Compiles every pipeline of `root` for the current display pass. Instanced layers that are empty or
  * hidden right now (LODs, far cards) are compiled too.
  */
-export async function precompile(root: Object3D, onProgress?: (f: number) => void): Promise<void> {
+let compileQueue: Promise<unknown> = Promise.resolve();
+
+export function precompile(
+  root: Object3D,
+  onProgress?: (f: number) => void,
+  parallel = false,
+): Promise<void> {
+  // queued by default: callers may start several (cart, products, detail); they run in call order.
+  // `parallel`: start now, next to a running compile (renderer.compileAsync snapshots and re-applies
+  // its own target/MRT around every chunk, so two can interleave; Dawn then builds both sets of
+  // pipelines on its worker threads at once)
+  if (parallel) return precompileNow(root, onProgress);
+  const run = compileQueue.then(() => precompileNow(root, onProgress));
+  compileQueue = run.catch(() => undefined);
+  return run;
+}
+
+async function precompileNow(root: Object3D, onProgress?: (f: number) => void): Promise<void> {
   if (!d) throw new Error('display not initialised');
   await chain;
   // forced instances must not be drawn while the compile yields to the frame loop

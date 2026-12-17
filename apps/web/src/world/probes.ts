@@ -19,6 +19,7 @@ import {
 } from 'three/webgpu';
 import { Fn, float, max, positionWorld, select, texture3D, uniform, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
+import { take } from './prefetch';
 
 interface ProbeMeta {
   origin: [number, number, number];
@@ -80,8 +81,8 @@ export function loadProbes(base: string): Promise<boolean> {
   loading ??= (async () => {
     try {
       const [metaRes, binRes] = await Promise.all([
-        fetch(base + 'probes.json'),
-        fetch(base + 'probes.bin'),
+        take(base + 'probes.json'),
+        take(base + 'probes.bin'),
       ]);
       if (!metaRes.ok || !binRes.ok) return false;
       const meta = (await metaRes.json()) as ProbeMeta;

@@ -31,7 +31,12 @@ export function mountDebugNote(): void {
 /** Load-stage timestamps (window.__havasMarks) to correlate frame gaps with loading work. */
 export function loadMark(name: string): void {
   const w = window as unknown as { __havasMarks?: [string, number][] };
-  (w.__havasMarks ??= []).push([name, Math.round(performance.now())]);
+  const r = (window as unknown as { __havasRenderer?: { _pipelines?: { caches: Map<unknown, unknown> } } })
+    .__havasRenderer;
+  const m: [string, number] = [name, Math.round(performance.now())];
+  // ?debug=1: render pipelines built so far (cold-start profiling)
+  if (r?._pipelines) m.push(r._pipelines.caches.size);
+  (w.__havasMarks ??= []).push(m);
 }
 
 /**

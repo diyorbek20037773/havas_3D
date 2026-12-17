@@ -161,6 +161,7 @@ async function applyView(view: CameraView, camera: PerspectiveCamera): Promise<v
 export async function loadStoreWorld(ctx: StoreWorldContext): Promise<void> {
   const { renderer, scene, camera } = ctx;
   setLoadProgress(0.03, 'data');
+  loadMark('store-world-start');
   preloadAtlas();
   const useBlockout = new URLSearchParams(location.search).has('blockout');
   // everything that is only network/decode starts at once: store data, store geometry, the product
@@ -189,6 +190,12 @@ export async function loadStoreWorld(ctx: StoreWorldContext): Promise<void> {
   // geometry is still downloading, the shell's compile follows once it is in (§15 "kirish <= 6 s").
   // The stand-in environment is rendered first: a PMREM render must not interleave with an async compile.
   storeEnvironment(renderer, scene, layout);
+  // the first-person cart needs nothing from the store: its pipelines compile first, while the store
+  // and product data are still downloading (it joins the shell once that is compiled)
+  const cart = new Group();
+  cart.name = 'fp-cart';
+  attachFpCart(cart, camera);
+  const cartCompiled = precompile(cart).then(() => loadMark('cart-compiled'));
   const productsP = Promise.all([productsModP, prefetchP, probesP]).then(
     async ([products, pre]) => {
       await products.loadProducts(
@@ -227,9 +234,11 @@ export async function loadStoreWorld(ctx: StoreWorldContext): Promise<void> {
     addSceneNote('blockout (temporary, no lightmaps)');
   }
   loadMark('env');
-  // one compile at a time (a pass's render target stays bound between the chunks of an async compile)
-  const products = await productsP;
-  await precompile(shell);
+  // the shell compiles as soon as it is in, alongside the product pipelines still building
+  await cartCompiled;
+  shell.add(cart);
+  loadMark('store-compile-start');
+  const [products] = await Promise.all([productsP, precompile(shell, undefined, true)]);
   scene.add(shell);
   loadMark('store-compiled');
   if (baked) products.setStoreTriangles(baked.triangles);
@@ -250,7 +259,6 @@ export async function loadStoreWorld(ctx: StoreWorldContext): Promise<void> {
   }
   if (new URLSearchParams(location.search).has('debug'))
     (window as unknown as { __havas?: unknown }).__havas = { scene, renderer, camera };
-  attachFpCart(scene, camera);
   setLoadProgress(1, 'ready');
   document.documentElement.dataset.storeReady = '1';
   // §15: enterable first; then the rest in the background, one download at a time so it does not

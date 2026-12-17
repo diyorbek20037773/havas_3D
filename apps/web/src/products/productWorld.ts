@@ -25,7 +25,6 @@ import {
   Matrix4,
   Mesh,
   MeshStandardNodeMaterial,
-  Object3D,
   PlaneGeometry,
   Ray,
   Vector2,
@@ -101,6 +100,8 @@ const MID0 = 6.0;
 const PRODUCE_FAR = 22;
 const MAX_ROWS_NEAR = 4;
 const S = INSTANCE_STRIDE;
+/** > 1024 so the instance matrices are an attribute, not a count-specialised uniform array. */
+const MIN_LAYER_CAPACITY = 1100;
 /** Stock closure colours (bottled water, oils, drinks). */
 const CAPS = ['#2f5aa8', '#e8e6e0', '#b8352a', '#2d6a3a', '#d9b432', '#1e2a44', '#e8e6e0'];
 /** Produce sold in knitted net bags (sRGB thread colours): every crate-wall (PW) crate of these types,
@@ -193,12 +194,15 @@ class Layer {
   count = 0;
   readonly tris: number;
 
-  constructor(
-    geo: BufferGeometry,
-    material: Material | Material[],
-    readonly capacity: number,
-    name: string,
-  ) {
+  readonly capacity: number;
+
+  constructor(geo: BufferGeometry, material: Material | Material[], capacity: number, name: string) {
+    // three's InstanceNode keeps up to 1024 matrices (64 KB) in a uniform array sized to the instance count,
+    // which bakes the count into the shader: every layer then compiled its own pipeline (cold-start
+    // stalls of seconds). Past that size the matrices are a vertex attribute and all layers of a material
+    // share one pipeline.
+    capacity = Math.max(capacity, MIN_LAYER_CAPACITY);
+    this.capacity = capacity;
     this.data = new Float32Array(capacity * S);
     this.ib = new InstancedInterleavedBuffer(this.data, S);
     this.ib.setUsage(DynamicDrawUsage);
@@ -307,7 +311,14 @@ export interface ProductPrefetch {
   scans: ProduceScans | null;
 }
 
-export async function prefetchProducts(shelvesFile: ShelvesFile): Promise<ProductPrefetch> {
+let prefetched: Promise<ProductPrefetch> | null = null;
+/** Started once (world/prefetch.ts calls it before the WebGPU init; the store load reuses it). */
+export function prefetchProducts(shelvesFile: ShelvesFile): Promise<ProductPrefetch> {
+  prefetched ??= prefetchProductsNow(shelvesFile);
+  return prefetched;
+}
+
+async function prefetchProductsNow(shelvesFile: ShelvesFile): Promise<ProductPrefetch> {
   const scansP = loadProduceScans();
   const [catalog, planogram, promoFile] = await Promise.all([
     getJson<{ products: CatalogProduct[] }>('/data/catalog.json'),
@@ -316,13 +327,17 @@ export async function prefetchProducts(shelvesFile: ShelvesFile): Promise<Produc
       promos: [] as PromoLite[],
     })),
   ]);
+  loadMark('products-data');
   const prep = prepare(catalog, planogram, promoFile.promos, shelvesFile);
   if (prep.index.errors.length) console.warn('planogram errors', prep.index.errors.slice(0, 10));
   const mobile =
     typeof navigator !== 'undefined' &&
     navigator.maxTouchPoints > 0 &&
     Math.min(screen.width, screen.height) < 900;
-  const [atlas, scans] = await Promise.all([loadAtlas(prep, mobile), scansP]);
+  const [atlas, scans] = await Promise.all([
+    loadAtlas(prep, mobile).then((a) => (loadMark('atlas-decoded'), a)),
+    scansP.then((s) => (loadMark('scans-decoded'), s)),
+  ]);
   loadMark(`atlas-${atlas.source}`);
   return { prep, atlas, scans };
 }
@@ -335,15 +350,46 @@ export function afterReady(): void {
   t?.();
 }
 
+let early: {
+  done: Promise<void>;
+  ctx: (c: ProductWorldContext) => void;
+  progress: { fn?: (f: number) => void };
+} | null = null;
+
+/** Starts the CPU unit build as soon as the product data is in, while the GPU device is still being
+ *  created (§15 "kirish <= 6 s"); the pipeline compile waits for `loadProducts` to hand over the scene. */
+export function startProductsEarly(shelvesFile: ShelvesFile): void {
+  if (early) return;
+  let resolveCtx!: (c: ProductWorldContext) => void;
+  const ctxP = new Promise<ProductWorldContext>((r) => (resolveCtx = r));
+  const progress: { fn?: (f: number) => void } = {};
+  const done = buildAndCompile(shelvesFile, ctxP, undefined, (f) => progress.fn?.(f));
+  done.catch(() => undefined); // surfaced in loadProducts
+  early = { done, ctx: resolveCtx, progress };
+}
+
 export async function loadProducts(
   ctx: ProductWorldContext,
   pre?: ProductPrefetch,
   onProgress?: (f: number) => void,
-  /** Not-yet-added store geometry compiled in the same pass (pipelines build in parallel), then added.
-   *  A promise lets the units build (CPU) run while the store is still downloading. */
-  extraIn?: Object3D | Promise<Object3D>,
 ): Promise<void> {
-  const { scene, camera, shelvesFile } = ctx;
+  if (!early) {
+    // no early start (or it lost the race): build now; a later startProductsEarly is then a no-op
+    const done = buildAndCompile(ctx.shelvesFile, Promise.resolve(ctx), pre, onProgress);
+    early = { done, ctx: () => undefined, progress: {} };
+    return done;
+  }
+  early.progress.fn = onProgress;
+  early.ctx(ctx);
+  return early.done;
+}
+
+async function buildAndCompile(
+  shelvesFile: ShelvesFile,
+  ctxP: Promise<ProductWorldContext>,
+  pre?: ProductPrefetch,
+  onProgress?: (f: number) => void,
+): Promise<void> {
   const { prep, atlas, scans } = pre ?? (await prefetchProducts(shelvesFile));
   const { products, index, used, refSize, placed } = prep;
   const binsByKey = new Map(shelvesFile.bins.map((b) => [`${b.shelf}/${b.level}/${b.slot}`, b]));
@@ -1007,18 +1053,19 @@ export async function loadProducts(
 
   loadMark('units-built');
   onProgress?.(0.25);
-  const extra = await extraIn;
+  // the scene and the initialised renderer (precompile needs the device) come from loadProducts
+  const { scene, camera } = await ctxP;
   // ---- compile every pipeline up front, off the frame path (WebGPU creates pipelines synchronously on
   // first draw, which starves requestAnimationFrame for seconds; LOD layers would otherwise stall on
   // their first appearance while walking)
   // (compiled for the pass the display actually draws with: post render target + MRT layout)
   const compileRoot = new Group();
   compileRoot.add(group);
-  if (extra) compileRoot.add(extra);
-  await precompile(compileRoot, (f) => onProgress?.(0.25 + 0.75 * f));
+  loadMark('products-compile-start');
+  // parallel: next to the cart compile (queued compiles would wait for it)
+  await precompile(compileRoot, (f) => onProgress?.(0.25 + 0.75 * f), true);
   loadMark('products-compiled');
   onProgress?.(1);
-  if (extra) scene.add(extra);
   scene.add(group);
   const scanUpgrade = scanMat
     ? () =>

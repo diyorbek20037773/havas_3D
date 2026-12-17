@@ -23,7 +23,7 @@ import {
   RepeatWrapping,
   Vector3,
   type Camera,
-  type Scene,
+  type Object3D,
 } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { brand } from '../config/brand';
@@ -198,7 +198,7 @@ function buildCart(): Group {
 }
 
 /** Adds the cart to the scene; it then tracks the camera every frame. Returns a disposer. */
-export function attachFpCart(scene: Scene, camera: Camera): () => void {
+export function attachFpCart(scene: Object3D, camera: Camera): () => void {
   const cart = buildCart();
   scene.add(cart);
   const shadow = cart.getObjectByName('cart-shadow')!;
