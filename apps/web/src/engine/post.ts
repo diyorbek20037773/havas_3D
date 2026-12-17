@@ -65,9 +65,9 @@ export const POST = {
   /** Rays fade out by this distance (m): far signs and lamps do not reflect. */
   ssrMaxDistance: 7,
   aoStrength: 0.75,
-  bloomThreshold: 1.6,
-  bloomStrength: 0.18,
-  bloomRadius: 0.35,
+  bloomThreshold: 2.2,
+  bloomStrength: 0.1,
+  bloomRadius: 0.2,
   vignette: 0.16,
   /** Scene-linear white balance before AgX (r, g, b gains): a touch warmer than the 5000-6500 K LED bake,
    *  like a phone camera's auto white balance in a store with warm floors and walls. */
@@ -185,8 +185,11 @@ export function createPost(
       const ny = camWorld.mul(vec4(n, 0)).y;
       const vp = getViewPosition(uv, depth.sample(uv).r, projInv);
       const wy = camWorld.mul(vec4(vp, 1)).y;
+      // no reflection right under the camera: at steep angles a real tile shows almost none (Fresnel),
+      // and SSR there only smears the bright cart/banners into white blotches
       return smoothstep(0.85, 0.97, ny)
         .mul(smoothstep(0.06, 0.02, wy))
+        .mul(smoothstep(1.6, 4.0, vp.length()))
         .mul(floorReflect);
     });
     const ssrPass = ssr(color, depth, viewNormal, {
@@ -202,7 +205,8 @@ export function createPost(
     owned.push(ssrPass);
     dbg.ssr = ssrPass;
     // .a of the SSR output is the hit distance, not coverage: add the colour only
-    hdr = (hdr as ReturnType<typeof vec4>).add(vec4(1, 1, 1, 0).mul(ssrPass));
+    // (clamped: an LED line seen in the floor is a soft sheen, not a second light source)
+    hdr = (hdr as ReturnType<typeof vec4>).add(vec4(1, 1, 1, 0).mul(ssrPass.min(0.6)));
   }
 
   if (spec.bloom) {

@@ -161,6 +161,9 @@ class Model:
         local = T(*center)
         if rot is not None:
             local = mul(local, rot)
+        # lift every glyph 4 mm off its backing: the glb quantises positions to 14 bit over the whole
+        # store (~2 mm), and text closer than that z-fights its panel (faint, smeared numbers)
+        local = mul(local, T(0.0, 0.0, 0.004))
         part = {"kind": "text", "m": mul(self._stack[-1], local), "text": text, "height": height, "extrude": extrude}
         part.update(self._common(mat, col, zone))
         self.parts.append(part)
@@ -481,7 +484,7 @@ def build_gondolas(M: Model):
                 M.bx(-ud / 2, ud / 2, 0, H, zj - uw / 2, zj + uw / 2, "gondola_paint", bevel=0.004)
                 for s in (-1, 1):
                     for y in ys[1:]:
-                        M.bx(s * 0.04, s * (0.02 + sd - 0.04), y - 0.075, y - 0.022, zj - 0.0015, zj + 0.0015, "gondola_paint", bevel=0.001)
+                        M.bx(s * 0.04, s * (0.02 + sd - 0.04), y - 0.075, y - 0.022, zj - 0.0015, zj + 0.0015, "gondola_paint", bevel=0.0)  # 3 mm plate: a bevel is sub-pixel, 3x the vertices
             M.bx(-0.05, 0.05, H, H + 0.02, z0, z1, "gondola_paint", bevel=0.004)
             # end panels
             for ze, sgn in ((z1, 1), (z0, -1)):

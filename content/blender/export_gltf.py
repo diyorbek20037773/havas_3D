@@ -127,6 +127,8 @@ DETAIL_PREFIXES = (
     "FIX__banner_yellow", "FIX__exit_green", "FIX__chiller_interior", "FIX__basket_", "NB__chrome__STATIC_PROPS", "NB__wire_mesh",
     "NB__track_black", "NB__led_spot", "NB__galvanized", "ARCH__vent_grille", "FIX__vent_grille", "FIX__extinguisher_red",
     "FIX__seat_fabric", "FIX__plastic_grip", "NB__brushed_steel__STATIC_PROPS", "NB__screen_glow", "NB__chrome__STATIC_FIXTURES",
+    # art pass: overhead sign lettering, pallet slip sheets, banner price boxes, bag rolls (stream in after entry)
+    "NB__sign_glow", "FIX__kraft_liner", "FIX__print_white", "FIX__bag_film",
 )
 
 

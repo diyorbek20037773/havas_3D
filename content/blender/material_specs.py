@@ -24,13 +24,13 @@ MATERIALS: dict[str, dict] = {
     # art direction (warm, lived-in store): terracotta / clay porcelain, 600 mm, light warm-grey grout,
     # semi-polished (soft, blurred reflections of the lamps), visible slab-to-slab tone variation
     "floor_tile": {"recipe": "floor_tiles", "size": 1.2, "rough_size": 4.8,
-                   "params": {"target": 0.44, "grout_hex": "#a89c8e", "grout_mm": 5.0, "tint": "#a0745a", "saturation": 0.22,
+                   "params": {"target": 0.5, "grout_hex": "#b3a89a", "grout_mm": 5.0, "tint": "#a0745a", "saturation": 0.22,
                               "tint_jitter": 0.055, "rough_lo": 0.16, "rough_hi": 0.32}},
     # warm cream emulsion (albedo ~0.75, CLAUDE.md rule 2), never pure white
     # warm beige emulsion (albedo ~0.66): no large grey-white surfaces
-    "wall_paint": {"base": {"tex": "plaster", "target": 0.68, "sat": 0.3, "contrast": 2.6, "tint": "#d8c9b2"},
-                   "rough": {"tex": "plaster", "lo": 0.78, "hi": 0.93, "wear": ("imperfections", -0.12)},
-                   "normal": {"tex": "plaster", "strength": 0.5}, "size": (2.0, 1.0)},
+    "wall_paint": {"base": {"tex": "plaster", "target": 0.76, "sat": 0.25, "contrast": 0.35, "tint": "#e6dccb"},
+                   "rough": {"tex": "plaster", "lo": 0.82, "hi": 0.9},
+                   "normal": {"tex": "plaster", "strength": 0.12}, "size": (2.0, 1.0)},
     # open-cell grid ceiling: anthracite fins (150 mm cells) over the black plenum (procedural, no source texture)
     "ceiling_tile": {"recipe": "open_cell", "size": 0.6},
     "shell": {"base": {"color": "#1d1d1e", "detail": "plaster"}, "rough": {"tex": "plaster", "lo": 0.85, "hi": 0.95}, "size": 2.0},
@@ -49,15 +49,15 @@ MATERIALS: dict[str, dict] = {
                       "rough": {"tex": "plastic", "lo": 0.32, "hi": 0.45}, "normal": {"tex": "plastic", "strength": 0.2}, "size": 0.5},
     # --- gondolas and chillers ------------------------------------------------------------------
     # anthracite powder-coat gondolas: the packs carry the colour, the steel recedes
-    "gondola_paint": {"base": {"color": "#4a4d51", "detail": "plaster", "contrast": 1.2},
+    "gondola_paint": {"base": {"color": "#d2cfc8", "detail": "plaster", "contrast": 0.5},
                       "rough": {"tex": "plastic", "lo": 0.26, "hi": 0.4, "wear": ("imperfections", 0.14)}, "normal": {"tex": "plastic", "strength": 0.35}, "size": 0.5},
-    "gondola_back": {"base": {"color": "#3c3f43", "detail": "plaster", "contrast": 0.45}, "perforate": {"pitch": 0.025, "d": 0.006},
+    "gondola_back": {"base": {"color": "#c6c3bc", "detail": "plaster", "contrast": 0.35}, "perforate": {"pitch": 0.025, "d": 0.006},
                      "rough": {"tex": "plastic", "lo": 0.38, "hi": 0.52, "wear": ("imperfections", 0.1)}, "normal": {"tex": "plastic", "strength": 0.35}, "size": 0.5},
-    "gondola_dark": {"base": {"color": "#2a2b2d", "detail": "plaster", "contrast": 0.6},
+    "gondola_dark": {"base": {"color": "#6e6c68", "detail": "plaster", "contrast": 0.6},
                      "rough": {"tex": "plastic", "lo": 0.4, "hi": 0.55, "wear": ("imperfections", 0.15)}, "normal": {"tex": "plastic", "strength": 0.35}, "size": 0.5},
-    "price_rail": {"base": {"color": "#5f6266", "detail": "plaster", "contrast": 0.6},
+    "price_rail": {"base": {"color": "#b9b8b4", "detail": "plaster", "contrast": 0.6},
                    "rough": {"tex": "plastic", "lo": 0.22, "hi": 0.32, "wear": ("fingerprints", 0.12)}, "normal": {"tex": "plastic", "strength": 0.2}, "size": 0.5},
-    "chiller_body": {"base": {"color": "#3a3d40", "detail": "plastic", "contrast": 0.2},
+    "chiller_body": {"base": {"color": "#c4c6c5", "detail": "plastic", "contrast": 0.06},
                      "rough": {"tex": "plastic", "lo": 0.28, "hi": 0.42, "wear": ("imperfections", 0.12)}, "normal": {"tex": "plastic", "strength": 0.25}, "size": 0.5},
     "chiller_interior": {"base": {"color": "#cccecd", "detail": "plaster", "contrast": 0.6},
                          "rough": {"tex": "plastic", "lo": 0.25, "hi": 0.38, "wear": ("fingerprints", 0.1)}, "normal": {"tex": "plastic", "strength": 0.2}, "size": 0.5},

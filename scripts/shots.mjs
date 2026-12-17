@@ -40,7 +40,8 @@ async function main() {
   const channel = (process.env.PW_CHANNEL ?? 'chrome') || undefined;
   const browser = await chromium.launch({
     channel,
-    args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--ignore-gpu-blocklist'],
+    // the discrete GPU on hybrid laptops (Chrome may otherwise pick the iGPU, ~3x slower compiles/fps)
+    args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--force_high_performance_gpu'],
   });
   const stats = {};
   try {

@@ -151,6 +151,9 @@ export async function loadBakedStore(
         (mesh.parent?.userData as { havas_material?: string } | undefined)?.havas_material ??
         '';
       const src = mesh.material as MeshStandardMaterial;
+      // grazing floor tiles, shelf edges and angled signs stay sharp (no smeared mip)
+      for (const t of [src.map, src.normalMap, src.roughnessMap, src.emissiveMap])
+        if (t) t.anisotropy = 8;
       if (atlas && lmByAtlas.has(atlas) && mesh.geometry.getAttribute('uv1')) {
         const m = toBaked(src);
         m.lightMap = lmByAtlas.get(atlas)!;

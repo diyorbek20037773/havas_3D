@@ -237,10 +237,10 @@ def open_cell(px=1024, cells=4, fin=0.09, seed=11):
     # plenum: near black with faint blotches (dust, ducts and sprinkler pipes far above)
     noise = blur(rng.normal(0, 1, (px // 16, px // 16)).astype(np.float32), 1)
     noise = resize(noise[..., None].repeat(3, -1), px, px)[..., 0]
-    cell = np.clip(0.055 + 0.012 * noise, 0.045, 0.08)
+    cell = np.clip(0.1 + 0.015 * noise, 0.085, 0.13)
     # fins: satin anthracite, the lower lip slightly brighter where it catches the lamp light
     lip = np.clip(1 - dist / (fin / 2 + 1e-6), 0, 1) * f
-    fin_c = 0.21 + 0.05 * lip
+    fin_c = 0.36 + 0.05 * lip
     v = cell * (1 - f) + fin_c * f
     alb = np.stack([v * 0.97, v * 0.98, v * 1.0], -1).astype(np.float32)
     rough = (0.92 * (1 - f) + (0.48 - 0.1 * lip) * f).astype(np.float32)

@@ -1156,9 +1156,9 @@ export async function loadProducts(
       else if (squeeze < 3) squeeze++;
       else if (mid > 1.6)
         mid = Math.max(1.6, mid * 0.85); // then far cards come closer
-      else if (pMid > 0.5)
-        pMid = Math.max(0.5, pMid * 0.85); // then produce piles drop to lighter LODs
-      else if (pNear > 0.6) pNear = Math.max(0.6, pNear * 0.9);
+      else if (pMid > 0.4)
+        pMid = Math.max(0.4, pMid * 0.85); // then produce piles drop to lighter LODs
+      else if (pNear > 0.45) pNear = Math.max(0.45, pNear * 0.9);
       else return finishRebuild();
       dirty = true;
     } else if (productTris < budget * 0.6) {

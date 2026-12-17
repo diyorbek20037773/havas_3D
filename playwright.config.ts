@@ -8,7 +8,13 @@ const channel = (process.env.PW_CHANNEL ?? 'chrome') || undefined;
 const port = process.env.E2E_PORT ?? '5173';
 const baseURL = `https://localhost:${port}`;
 const launchOptions = {
-  args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--ignore-gpu-blocklist'],
+  args: [
+    '--enable-unsafe-webgpu',
+    '--enable-features=Vulkan',
+    '--ignore-gpu-blocklist',
+    // Hybrid laptops: use the discrete GPU, not the iGPU.
+    '--force_high_performance_gpu',
+  ],
 };
 
 export default defineConfig({
