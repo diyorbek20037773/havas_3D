@@ -55,14 +55,20 @@ async function loadBaked(prep: Prepared, mobile: boolean): Promise<LoadedAtlas |
   if (!r.ok) return null;
   const j = (await r.json()) as BakedJson;
   if (j.inputsHash !== prep.inputsHash) {
-    console.warn(`baked label atlas is stale (${j.inputsHash} != ${prep.inputsHash}); run \`node content/run.mjs labels\``);
+    console.warn(
+      `baked label atlas is stale (${j.inputsHash} != ${prep.inputsHash}); run \`node content/run.mjs labels\``,
+    );
     return null;
   }
   const entries = new Map<string, AtlasEntry>();
   for (const p of prep.placed) {
     const e = j.entries[p.id];
     if (!e) return null;
-    entries.set(p.id, { label: e.label as UVRect | null, impostor: e.impostor as UVRect, tag: e.tag as UVRect });
+    entries.set(p.id, {
+      label: e.label as UVRect | null,
+      impostor: e.impostor as UVRect,
+      tag: e.tag as UVRect,
+    });
   }
   // §15: the 1024 downscale gates "ready" (0.15 MB on 4G); after entry 2048 (phones) or 4096 (desktop)
   const first = j.images['1024'] ?? j.images['2048'];
@@ -83,14 +89,21 @@ async function loadBaked(prep: Prepared, mobile: boolean): Promise<LoadedAtlas |
     source: 'baked',
     upgrade: (full) => {
       const a = after(full);
-      return a ? fetchTexture(BASE + a[0]).then((tex) => ({ tex, size: a[1] }), () => null) : Promise.resolve(null);
+      return a
+        ? fetchTexture(BASE + a[0]).then(
+            (tex) => ({ tex, size: a[1] }),
+            () => null,
+          )
+        : Promise.resolve(null);
     },
     canvas: null,
   };
 }
 
 export async function loadAtlas(prep: Prepared, mobile: boolean): Promise<LoadedAtlas> {
-  const runtime = typeof location !== 'undefined' && new URLSearchParams(location.search).get('labels') === 'runtime';
+  const runtime =
+    typeof location !== 'undefined' &&
+    new URLSearchParams(location.search).get('labels') === 'runtime';
   if (!runtime) {
     try {
       const b = await loadBaked(prep, mobile);
@@ -99,7 +112,11 @@ export async function loadAtlas(prep: Prepared, mobile: boolean): Promise<Loaded
       console.warn('baked label atlas failed, drawing at runtime', e);
     }
   }
-  const atlas = await buildAtlas(prep.atlasInputs, { size: mobile ? 2048 : 4096, accent: ATLAS_ACCENT, colors: atlasColors });
+  const atlas = await buildAtlas(prep.atlasInputs, {
+    size: mobile ? 2048 : 4096,
+    accent: ATLAS_ACCENT,
+    colors: atlasColors,
+  });
   return {
     tex: setup(new CanvasTexture(atlas.canvas as HTMLCanvasElement)),
     entries: atlas.entries,

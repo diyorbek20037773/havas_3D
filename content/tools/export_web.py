@@ -100,6 +100,8 @@ def export_parts(M: SM.Model, materials_meta: dict) -> dict:
                 entry["emissive"]["rgb"] = [round(v, 4) for v in C.cct_to_linear_rgb(spec["cct"])]
             if "emit_hex" in spec:
                 entry["emissive"]["hex"] = spec["emit_hex"]
+            if "emit_brand" in spec:
+                entry["emissive"]["hex"] = C.read_brand()[spec["emit_brand"]]
         for k in ("albedo", "rough", "normal", "alpha"):
             if meta.get(k):
                 entry[k] = f"tex/{key}_{k}.{'png' if k == 'alpha' else 'jpg'}"

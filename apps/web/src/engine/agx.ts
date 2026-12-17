@@ -13,8 +13,16 @@ import type { Node } from 'three/webgpu';
 
 type V3 = ReturnType<typeof vec3>;
 
-const SRGB_TO_REC2020 = mat3(vec3(0.6274, 0.0691, 0.0164), vec3(0.3293, 0.9195, 0.088), vec3(0.0433, 0.0113, 0.8956));
-const REC2020_TO_SRGB = mat3(vec3(1.6605, -0.1246, -0.0182), vec3(-0.5876, 1.1329, -0.1006), vec3(-0.0728, -0.0083, 1.1187));
+const SRGB_TO_REC2020 = mat3(
+  vec3(0.6274, 0.0691, 0.0164),
+  vec3(0.3293, 0.9195, 0.088),
+  vec3(0.0433, 0.0113, 0.8956),
+);
+const REC2020_TO_SRGB = mat3(
+  vec3(1.6605, -0.1246, -0.0182),
+  vec3(-0.5876, 1.1329, -0.1006),
+  vec3(-0.0728, -0.0083, 1.1187),
+);
 const INSET = mat3(
   vec3(0.856627153315983, 0.137318972929847, 0.11189821299995),
   vec3(0.0951212405381588, 0.761241990602591, 0.0767994186031903),
@@ -32,7 +40,9 @@ const SIGMOID = [38.329337, -109.578703, 110.872185, -47.463691, 9.393572, -0.55
 
 /** Linear sRGB (scene-referred) -> linear sRGB display (apply the sRGB OETF afterwards). */
 export const blenderAgX = Fn(([colorIn, exposure]: [Node, Node]) => {
-  const c = vec3(colorIn as never).mul(exposure as never).toVar() as unknown as V3;
+  const c = vec3(colorIn as never)
+    .mul(exposure as never)
+    .toVar() as unknown as V3;
   c.assign(SRGB_TO_REC2020.mul(c));
   c.assign(INSET.mul(c));
   c.assign(max(c, 1e-10));

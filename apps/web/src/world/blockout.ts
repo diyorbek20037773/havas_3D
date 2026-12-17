@@ -88,7 +88,9 @@ class Builder {
     g.setAttribute('normal', new BufferAttribute(new Float32Array(this.nor), 3));
     g.setAttribute('uv', new BufferAttribute(new Float32Array(this.uv), 2));
     const n = this.pos.length / 3;
-    g.setIndex(new BufferAttribute(n > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx), 1));
+    g.setIndex(
+      new BufferAttribute(n > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx), 1),
+    );
     g.computeBoundingSphere();
     return g;
   }
@@ -180,7 +182,12 @@ function addCyl(b: Builder, a: number[], o: number, sw: number, sh: number): voi
     const c0 = b.vert(xf(a, o, 0, (sg * len) / 2, 0), n, 0, 0);
     for (let i = 0; i <= seg; i++) {
       const t = (i / seg) * Math.PI * 2;
-      b.vert(xf(a, o, Math.cos(t) * r, (sg * len) / 2, Math.sin(t) * r), n, (Math.cos(t) * r) / sw, (Math.sin(t) * r) / sh);
+      b.vert(
+        xf(a, o, Math.cos(t) * r, (sg * len) / 2, Math.sin(t) * r),
+        n,
+        (Math.cos(t) * r) / sw,
+        (Math.sin(t) * r) / sh,
+      );
     }
     for (let i = 0; i < seg; i++) {
       if (sg > 0) b.idx.push(c0, c0 + 2 + i, c0 + 1 + i);
@@ -246,7 +253,10 @@ function makeMaterial(key: string, m: BlockoutMaterial): MeshStandardMaterial {
 // ------------------------------------------------------------------------------------------------
 // text (hanging signs, lane numbers, door signs): one canvas atlas, one mesh
 
-async function buildTexts(texts: BlockoutParts['texts'], parts: BlockoutParts): Promise<Mesh | null> {
+async function buildTexts(
+  texts: BlockoutParts['texts'],
+  parts: BlockoutParts,
+): Promise<Mesh | null> {
   if (!texts.length || typeof document === 'undefined') return null;
   const font = new FontFace('HavasSign', 'url(/assets/fonts/pt-sans-bold.woff)');
   try {

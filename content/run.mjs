@@ -154,7 +154,7 @@ const SCHEMA = {
         runs: { type: 'array', items: { type: 'object', required: { id: str, x: num, z: range2, faces: { type: 'object', required: { west: { type: 'object', required: { letter: str, department: str } }, east: { type: 'object', required: { letter: str, department: str } } } } } } },
       },
     },
-    wallUnits: { type: 'array', items: { type: 'object', required: { id: str, type: { enum: ['open_multideck', 'door_cabinet', 'bread_rack'] }, wall: { enum: ['front', 'back', 'left', 'right'] }, span: range2, module: num, depth: num, height: num, levels: num, department: str, shelfPrefix: str } } },
+    wallUnits: { type: 'array', items: { type: 'object', required: { id: str, type: { enum: ['open_multideck', 'door_cabinet', 'bread_rack', 'crate_wall'] }, wall: { enum: ['front', 'back', 'left', 'right'] }, span: range2, module: num, depth: num, height: num, levels: num, department: str, shelfPrefix: str } } },
     produceIsland: { type: 'object', required: { department: str, shelfPrefix: str, tables: { type: 'array', items: { type: 'object', required: { center: vec2, size: vec2, facing: { enum: ['west', 'east', 'south', 'north'] } } } } } },
     breadIsland: { type: 'object', required: { department: str, shelfPrefix: str, racks: { type: 'array', items: { type: 'object', required: { center: vec2, length: num } } } } },
     checkouts: { type: 'object', required: { counter: { type: 'object', required: { length: num, width: num, height: num } }, z: range2, lanes: { type: 'array', items: { type: 'object', required: { id: str, x: num } } } } },
@@ -202,7 +202,8 @@ function validateLayout() {
     const ids = L.departments.map((d) => d.id);
     for (const d of REQUIRED_DEPTS) if (!ids.includes(d)) errs.push(`department "${d}" missing`);
     const views = L.cameras.views.map((v) => v.id);
-    if (views.join() !== REQUIRED_VIEWS.join()) errs.push(`camera views must be ${REQUIRED_VIEWS.join(', ')} (got ${views.join(', ')})`);
+    // the five Korzinka-paired views come first; extra QA views (e.g. drinks) may follow
+    if (views.slice(0, REQUIRED_VIEWS.length).join() !== REQUIRED_VIEWS.join()) errs.push(`camera views must start with ${REQUIRED_VIEWS.join(', ')} (got ${views.join(', ')})`);
     for (const v of [...L.cameras.views, { id: 'spawn', pos: L.spawn.pos }])
       if (Math.abs(v.pos[1] - L.cameras.eyeHeight) > 1e-6) errs.push(`${v.id}: eye height must be ${L.cameras.eyeHeight}`);
     const refs = [...L.gondolas.runs.flatMap((r) => [r.faces.west.department, r.faces.east.department]), ...L.wallUnits.map((u) => u.department), L.produceIsland.department, L.breadIsland.department, ...L.signs.items.map((s) => s.department)];

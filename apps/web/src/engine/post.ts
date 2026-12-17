@@ -69,6 +69,12 @@ export const POST = {
   bloomStrength: 0.18,
   bloomRadius: 0.35,
   vignette: 0.16,
+  /** Scene-linear white balance before AgX (r, g, b gains): a touch warmer than the 5000-6500 K LED bake,
+   *  like a phone camera's auto white balance in a store with warm floors and walls. */
+  whiteBalance: [1.045, 1.0, 0.93] as [number, number, number],
+  /** Scene-linear saturation before AgX (AgX desaturates bright colours; this restores the packs' colour
+   *  without leaving real albedo ranges). */
+  saturation: 1.07,
   /** Sensor grain in display space (fraction of full scale in the mid-tones). A clean CG frame has
    *  none; every phone photo has a little, and it breaks up the perfectly smooth gradients. */
   grain: 0.028,
@@ -94,24 +100,40 @@ function vignette(c: Node): Node {
 function grain(c: Node): Node {
   const s = screenCoordinate.x.floor().add(screenCoordinate.y.floor().mul(4099));
   const f = float(frameId).mod(61);
-  const n = hash(s.add(f.mul(9973))).add(hash(s.add(f.mul(7919)).add(3.0e6))).sub(1);
+  const n = hash(s.add(f.mul(9973)))
+    .add(hash(s.add(f.mul(7919)).add(3.0e6)))
+    .sub(1);
   const col = c as ReturnType<typeof vec4>;
   const luma = col.rgb.dot(vec3(0.2126, 0.7152, 0.0722));
   const amp = float(POST.grain).mul(float(1).sub(luma.mul(0.7)));
   return vec4(col.rgb.add(n.mul(amp)), col.a);
 }
 
-export function createPost(renderer: WebGPURenderer, scene: Scene, camera: Camera, spec: TierSpec): Post {
+export function createPost(
+  renderer: WebGPURenderer,
+  scene: Scene,
+  camera: Camera,
+  spec: TierSpec,
+): Post {
   const pipeline = new RenderPipeline(renderer);
   // tone mapping / colour space are applied explicitly (FXAA must run after them)
   pipeline.outputColorTransform = false;
   const owned: Disposable[] = [pipeline];
   const dbg: Record<string, unknown> = { POST };
-  if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __havasPost?: unknown }).__havasPost = dbg;
+  if (new URLSearchParams(location.search).has('debug'))
+    (window as unknown as { __havasPost?: unknown }).__havasPost = dbg;
 
   // tone mapping: Blender-matched AgX at the renderer's exposure, then the sRGB output transform
   const exposure = uniform(1).onRenderUpdate(() => renderer.toneMappingExposure);
-  const toDisplay = (c: Node): Node => renderOutput(blenderAgX(c, exposure) as never, NoToneMapping);
+  const wb = vec3(...POST.whiteBalance);
+  const grade = (c: Node): Node => {
+    const col = c as ReturnType<typeof vec4>;
+    const rgb = col.rgb.mul(wb);
+    const luma = rgb.dot(vec3(0.2126, 0.7152, 0.0722));
+    return vec4(mix(vec3(luma), rgb, POST.saturation), col.a);
+  };
+  const toDisplay = (c: Node): Node =>
+    renderOutput(blenderAgX(grade(c), exposure) as never, NoToneMapping);
 
   const scenePass = pass(scene, camera);
   owned.push(scenePass);
@@ -163,7 +185,9 @@ export function createPost(renderer: WebGPURenderer, scene: Scene, camera: Camer
       const ny = camWorld.mul(vec4(n, 0)).y;
       const vp = getViewPosition(uv, depth.sample(uv).r, projInv);
       const wy = camWorld.mul(vec4(vp, 1)).y;
-      return smoothstep(0.85, 0.97, ny).mul(smoothstep(0.06, 0.02, wy)).mul(floorReflect);
+      return smoothstep(0.85, 0.97, ny)
+        .mul(smoothstep(0.06, 0.02, wy))
+        .mul(floorReflect);
     });
     const ssrPass = ssr(color, depth, viewNormal, {
       metalnessNode: floorMask,

@@ -9,11 +9,18 @@ let started: { json: Promise<Response>; small: Promise<Response> } | null = null
 
 export function preloadAtlas(): typeof started {
   if (started) return started;
-  if (typeof location === 'undefined' || new URLSearchParams(location.search).get('labels') === 'runtime') return null;
+  if (
+    typeof location === 'undefined' ||
+    new URLSearchParams(location.search).get('labels') === 'runtime'
+  )
+    return null;
   const swallow = (p: Promise<Response>): Promise<Response> => {
     p.catch(() => undefined);
     return p;
   };
-  started = { json: swallow(fetch(`${ATLAS_BASE}atlas.json`)), small: swallow(fetch(`${ATLAS_BASE}${FIRST_ATLAS}`)) };
+  started = {
+    json: swallow(fetch(`${ATLAS_BASE}atlas.json`)),
+    small: swallow(fetch(`${ATLAS_BASE}${FIRST_ATLAS}`)),
+  };
   return started;
 }

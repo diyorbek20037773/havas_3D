@@ -6,7 +6,13 @@
  *   - a soft strip where the walls meet the floor
  * Delete this file when lightmaps land: the bake contains all of it, physically correct.
  */
-import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicNodeMaterial } from 'three/webgpu';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  DoubleSide,
+  Mesh,
+  MeshBasicNodeMaterial,
+} from 'three/webgpu';
 import { float, vec3, vertexColor } from 'three/tsl';
 import { surfaceMatrix, type ShelvesFile } from './shelves';
 
@@ -25,7 +31,14 @@ class Builder {
   }
 }
 
-const FIXTURE = new Set(['gondola', 'open_multideck', 'door_cabinet', 'bread_rack', 'produce_table', 'checkout']);
+const FIXTURE = new Set([
+  'gondola',
+  'open_multideck',
+  'door_cabinet',
+  'bread_rack',
+  'produce_table',
+  'checkout',
+]);
 
 export function buildAoDecals(shelves: ShelvesFile, hall: { width: number; depth: number }): Mesh {
   const b = new Builder();
@@ -54,7 +67,14 @@ export function buildAoDecals(shelves: ShelvesFile, hall: { width: number; depth
         const [z0, a0] = rows[r]!;
         const [z1, a1] = rows[r + 1]!;
         // surfaceMatrix: Z points to the customer, so "zBack" is -Z in this frame
-        b.quad(pt(m0, -hw, 0.0015, -z0), pt(m0, hw, 0.0015, -z0), pt(m0, -hw, 0.0015, -z1), pt(m0, hw, 0.0015, -z1), a0, a1);
+        b.quad(
+          pt(m0, -hw, 0.0015, -z0),
+          pt(m0, hw, 0.0015, -z0),
+          pt(m0, -hw, 0.0015, -z1),
+          pt(m0, hw, 0.0015, -z1),
+          a0,
+          a1,
+        );
       }
     }
   }

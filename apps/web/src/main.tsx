@@ -5,7 +5,10 @@ import { createEmptyScene, startLoop } from './engine/scene';
 import { bootNav } from './nav/world';
 import { pickProduct } from './products';
 import { createPlayer } from './player/player';
+import '@fontsource-variable/rubik/wght.css';
 import './styles.css';
+import './hud.css';
+import './state/audio';
 import { App } from './ui/App';
 import { DebugPanel } from './ui/DebugPanel';
 

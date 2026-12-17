@@ -13,6 +13,7 @@ export interface Config {
   promosPath: string;
   fallbackPath: string;
   trustProxy: boolean;
+  rateLimitMax: number;
   telegramToken: string | undefined;
   telegramChatId: string | undefined;
 }
@@ -29,6 +30,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     promosPath: env.PROMOS_PATH || path.resolve(apiRoot, '../web/public/data/promos.json'),
     fallbackPath: env.ORDERS_FALLBACK_PATH || path.resolve(apiRoot, 'data/orders-fallback.jsonl'),
     trustProxy: env.TRUST_PROXY === 'true',
+    // Orders per minute per IP (CLAUDE.md §13: 5). Only e2e raises it, never production.
+    rateLimitMax: Number(env.RATE_LIMIT_MAX) > 0 ? Number(env.RATE_LIMIT_MAX) : 5,
     telegramToken: env.TELEGRAM_BOT_TOKEN || undefined,
     telegramChatId: env.TELEGRAM_CHAT_ID || undefined,
   };

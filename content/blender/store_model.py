@@ -328,7 +328,9 @@ def build_wainscot(M: Model, ops, along):
             pw = (b - a) / n
             for i in range(n):
                 M.bx(a + i * pw + 0.002, a + (i + 1) * pw - 0.002, 0, h, 0, WAIN_T, "wall_panel", bevel=0.0015)
-            M.bx(a, b, h, h + 0.06, 0, WAIN_T + 0.022, "brushed_steel", bevel=0.004, seg=2)
+            # oak cap rail (warm accent) over a slim dark shadow line
+            M.bx(a, b, h, h + 0.05, 0, WAIN_T + 0.028, "wood_veneer", bevel=0.005, seg=2)
+            M.bx(a, b, h - 0.012, h, 0, WAIN_T + 0.006, "plastic_dark", bevel=0.001)
 
 
 def build_opening(M: Model, op, t):
@@ -523,8 +525,55 @@ def build_wall_units(M: Model):
         mod = (hi - lo) / n
         with M.frame(wall_frame(M.layout, u["wall"]), col=C.COL_FIX, zone=u["id"]):
             M.footprint(u["id"], lo - 0.05, hi + 0.05, 0, u["depth"] + 0.04, u["type"])
-            fn = {"open_multideck": open_multideck, "door_cabinet": door_cabinet, "bread_rack": bread_rack}[u["type"]]
+            fn = {"open_multideck": open_multideck, "door_cabinet": door_cabinet, "bread_rack": bread_rack,
+                  "crate_wall": crate_wall}[u["type"]]
             fn(M, u, lo, hi, n, mod)
+
+
+def crate_wall(M: Model, u, lo, hi, n, mod):
+    """Market-style produce wall: an oak base with two stepped tiers of tilted wooden crates (front tier
+    low, back tier raised), an oak back board with a green department header. Each module is a
+    produce_table shelf (crate bins -> fruit piles, like the produce island)."""
+    d = u["depth"]
+    cw, ch, cd = u.get("crate", [0.4, 0.17, 0.44])
+    tilt = u.get("tilt", 14)
+    th = u.get("baseHeight", 0.62)
+    step = u.get("tierStep", 0.3)
+    sa, ca = math.sin(math.radians(tilt)), math.cos(math.radians(tilt))
+    # back board and header (whole run)
+    M.bx(lo, hi, 0, u["height"], 0.0, 0.03, "wood_veneer", bevel=0.004, seg=2)
+    M.bx(lo, hi, u["height"] - 0.26, u["height"], 0.03, 0.05, "sign_panel", bevel=0.004)
+    M.bx(lo + 0.02, hi - 0.02, u["height"] - 0.255, u["height"] - 0.235, 0.05, 0.054, "sign_accent", bevel=0)
+    for k in range(n):
+        x0 = lo + k * mod
+        xm = x0 + mod / 2
+        Lt = mod - 0.04
+        with M.frame(T(xm, 0, 0)):
+            M.bx(-Lt / 2 + 0.05, Lt / 2 - 0.05, 0, 0.08, 0.06, d - 0.06, "gondola_dark", bevel=0.003)
+            M.bx(-Lt / 2, Lt / 2, 0.08, th, d - cd - 0.02, d, "wood_veneer", bevel=0.006, seg=2)       # front tier base
+            M.bx(-Lt / 2, Lt / 2, 0.08, th + step, 0.03, d - cd - 0.02, "wood_veneer", bevel=0.006, seg=2)  # riser
+            M.bx(-Lt / 2 - 0.004, Lt / 2 + 0.004, th, th + 0.02, d - cd - 0.02, d + 0.005, "plastic_dark", bevel=0.004)
+            M.bx(-Lt / 2, Lt / 2, th - 0.06, th, d + 0.005, d + 0.02, "price_rail", bevel=0.002)
+            ncr = int(Lt / cw + 1e-6)
+            levels = []
+            for tier in range(2):
+                zc = d - cd / 2 - tier * (cd + 0.02) - 0.01
+                ybase = th + 0.02 + tier * step
+                if tier:
+                    M.bx(-Lt / 2 - 0.004, Lt / 2 + 0.004, ybase - 0.02, ybase, zc - cd / 2 - 0.01, zc + cd / 2 + 0.01, "plastic_dark", bevel=0.004)
+                yc = ybase + ch / 2 * ca + cd / 2 * sa + 0.002
+                for i in range(ncr):
+                    xc = -Lt / 2 + cw / 2 + i * cw + (Lt - ncr * cw) / 2
+                    M.bx(xc - cw / 2 + 0.01, xc + cw / 2 - 0.01, ybase, ybase + cd * sa, zc - cd / 2, zc - cd / 2 + 0.05, "gondola_dark", bevel=0.002)
+                    with M.frame(mul(T(xc, yc, zc), RX(tilt))):
+                        crate(M, cw - 0.006, ch, cd - 0.004, seed=k * 53 + tier * 17 + i + 400)
+                        M.bins.append({"shelf": f"{u['shelfPrefix']}{k + 1}", "level": tier + 1, "slot": i + 1,
+                                       "m": [[round(v, 5) for v in row] for row in M._stack[-1]],
+                                       "floorY": round(-ch / 2 + 0.008, 4), "size": [round(cw - 0.006 - 0.016, 4), round(ch, 4), round(cd - 0.004 - 0.016, 4)]})
+                inset = d - (zc + cd / 2)
+                levels.append((ybase, 0.25, inset, cd - 0.02, (0.03, th - 0.03 - ybase) if tier == 0 else None))
+            add_shelf(M, f"{u['shelfPrefix']}{k + 1}", "produce_table", u["department"], (0, 0, d), 0, Lt, d, levels,
+                      {"tilt": tilt, "slots": ncr, "crate": [cw, ch, cd]})
 
 
 def open_multideck(M: Model, u, lo, hi, n, mod):
@@ -849,7 +898,7 @@ def build_ceiling(M: Model):
         for x, z in c["diffusers"]["positions"]:
             for k, f in enumerate((1.0, 0.8, 0.6, 0.4, 0.2)):
                 hs = s * f / 2
-                M.bx(x - hs, x + hs, H - 0.012 * (k + 1), H - 0.012 * k, z - hs, z + hs, "vent_grille", bevel=0.002)
+                M.bx(x - hs, x + hs, H - 0.012 * (k + 1), H - 0.012 * k, z - hs, z + hs, "grille_dark", bevel=0.002)
 
 
 def frange(a, b, step):
@@ -934,12 +983,15 @@ def build_signs(M: Model):
         d = depts[it["department"]]
         x, z = it["pos"]
         with M.frame(mul(mul(T(x, yc, z), RY(it.get("yaw", 0))), hang_jitter(i, 11)), col=C.COL_PROPS, zone="signs"):
+            # lightbox: green face, dark frame, back-lit brand-yellow letters (soft glow)
             M.box((0, 0, 0), (sx, sy, sz), "sign_panel", bevel=0.006, seg=2)
-            M.box((0, -sy / 2 + 0.03, 0), (sx + 0.004, 0.05, sz + 0.004), "sign_accent", bevel=0.004)
+            M.box((0, sy / 2 + 0.012, 0), (sx + 0.02, 0.024, sz + 0.012), "plastic_dark", bevel=0.004)
+            M.box((0, -sy / 2 - 0.012, 0), (sx + 0.02, 0.024, sz + 0.012), "plastic_dark", bevel=0.004)
+            M.box((0, -sy / 2 + 0.035, 0), (sx - 0.12, 0.018, sz + 0.004), "sign_accent", bevel=0.002)
             for yaw in (0, 180):
                 with M.frame(RY(yaw)):
-                    M.text((0, 0.05, sz / 2 + 0.002), d["name"]["uz"].upper(), 0.15, "sign_text", max_width=sx - 0.2)
-                    M.text((0, -0.095, sz / 2 + 0.002), d["name"]["ru"], 0.06, "sign_text", max_width=sx - 0.3)
+                    M.text((0, sy * 0.1, sz / 2 + 0.004), d["name"]["uz"].upper(), sy * 0.36, "sign_glow", max_width=sx - 0.24)
+                    M.text((0, -sy * 0.24, sz / 2 + 0.004), d["name"]["ru"], sy * 0.13, "sign_text", max_width=sx - 0.4)
             for cxs in (-sx / 2 + 0.15, sx / 2 - 0.15):
                 M.cyl((cxs, (sy / 2 + (H - yc)) / 2, 0), 0.0015, H - yc - sy / 2, "chrome", seg=6)
                 M.cyl((cxs, sy / 2 + 0.01, 0), 0.006, 0.02, "chrome", seg=8)
@@ -1214,14 +1266,65 @@ def build_ducts(M: Model):
                 M.cyl((px, y, pz), r + 0.004, 0.01, "galvanized", rot=rot_y_to((ux, 0, uz)), seg=24)
 
 
+def _promos(M: Model):
+    """Promotions (apps/web/public/data/promos.json) joined with catalog names: banner and price-card copy.
+    TODO(havas): real campaign products, prices and artwork."""
+    import json  # noqa: PLC0415
+
+    data = os.path.join(C.ROOT, "apps", "web", "public", "data")
+    try:
+        with open(os.path.join(data, "promos.json"), encoding="utf-8") as f:
+            promos = json.load(f).get("promos", [])
+        with open(os.path.join(data, "catalog.json"), encoding="utf-8") as f:
+            cat = json.load(f)
+    except OSError:
+        return []
+    items = cat.get("products", cat) if isinstance(cat, dict) else cat
+    by = {p["id"]: p for p in items}
+    out = []
+    for pr in promos:
+        p = by.get(pr["productId"])
+        if not p:
+            continue
+        old, new = int(pr["oldPrice"]), int(pr["newPrice"])
+        out.append({"name": p["name"]["uz"], "name_ru": p["name"]["ru"], "new": som(new), "old": som(old),
+                    "pct": f"-{round((old - new) * 100 / old)}%"})
+    return out
+
+
+def som(v: int) -> str:
+    """14990 -> '14 990' (CLAUDE.md section 14)."""
+    return f"{v:,}".replace(",", " ")
+
+
+def promo_banner(M: Model, w, hgt, pr):
+    """One face of a vertical promo banner (local +z): yellow PVC, green AKSIYA head, product name, discount
+    badge, white price box with the new price and the struck-through old one."""
+    M.box((0, hgt / 2 - 0.1, 0.0025), (w - 0.03, 0.17, 0.001), "sign_panel", bevel=0)
+    M.text((0, hgt / 2 - 0.1, 0.0065), "AKSIYA", 0.085, "banner_yellow_text", max_width=w - 0.12)
+    M.text((0, hgt / 2 - 0.29, 0.0028), pr["name"].upper(), 0.075, "banner_ink", max_width=w - 0.08)
+    M.text((0, hgt / 2 - 0.39, 0.0028), pr["name_ru"], 0.034, "banner_ink", max_width=w - 0.1)
+    M.text((0, -0.02, 0.0028), pr["pct"], 0.24, "banner_accent", max_width=w - 0.06)
+    # price box
+    by = -hgt / 2 + 0.27
+    M.box((0, by, 0.0026), (w - 0.08, 0.3, 0.0012), "print_white", bevel=0)
+    M.text((0, by + 0.02, 0.0045), pr["new"], 0.13, "banner_ink", max_width=w - 0.16)
+    M.text((w * 0.28, by - 0.085, 0.0045), "so'm", 0.032, "banner_ink", max_width=0.12)
+    M.text((-w * 0.12, by - 0.09, 0.0045), pr["old"], 0.04, "banner_ink", max_width=0.24)
+    M.box((-w * 0.12, by - 0.075, 0.0047), (0.2, 0.005, 0.0006), "banner_accent", bevel=0)  # strike
+    M.text((0, -hgt / 2 + 0.05, 0.0028), "Demo narxlar", 0.022, "banner_ink", max_width=w - 0.1)
+
+
 def build_banners(M: Model):
-    """Hanging double-sided promo banners and wall graphics (TODO(havas): real campaign artwork and texts)."""
+    """Hanging double-sided promo banners (promos.json) and wall / seasonal graphics.
+    TODO(havas): real campaign artwork and texts."""
     b = M.layout.get("banners", {})
     H = M.layout["hall"]["height"]
+    promos = _promos(M)
     for i, it in enumerate(b.get("hanging", [])):
         x, z = it["pos"]
-        w, hgt = it.get("size", [0.6, 1.1])
-        top = it.get("top", 3.45)
+        w, hgt = it.get("size", [0.66, 1.5])
+        top = it.get("top", 3.7)
         yc = top - hgt / 2
         with M.frame(mul(mul(T(x, yc, z), RY(it.get("yaw", 0))), hang_jitter(i, 23, pitch=0.0, yaw=0.0, roll=0.9)), col=C.COL_PROPS, zone="banners"):
             M.box((0, 0, 0), (w, hgt, 0.004), "banner_yellow", bevel=0.001)
@@ -1229,6 +1332,9 @@ def build_banners(M: Model):
             M.box((0, -hgt / 2 + 0.01, 0), (w + 0.01, 0.02, 0.012), "plastic_dark", bevel=0.004)  # bottom weight
             for yaw in (0, 180):
                 with M.frame(RY(yaw)):
+                    if promos and "promo" in it:
+                        promo_banner(M, w, hgt, promos[int(it["promo"]) % len(promos)])
+                        continue
                     # the title text stands 3 mm off its strip: sign_text spans the whole store, so the
                     # 14-bit position quantisation (~2 mm) swallowed the old 0.2 mm gap and the title vanished
                     M.box((0, hgt / 2 - 0.16, 0.0025), (w - 0.04, 0.24, 0.001), "sign_panel", bevel=0)
@@ -1238,6 +1344,23 @@ def build_banners(M: Model):
                     M.text((0, -0.24, 0.0028), it.get("sub", ""), 0.05, "banner_ink", max_width=w - 0.1)
                     M.text((0, -hgt / 2 + 0.07, 0.0028), it.get("note", "Demo narxlar"), 0.028, "banner_ink", max_width=w - 0.1)
             for xs in (-w / 2 + 0.04, w / 2 - 0.04):
+                M.cyl((xs, (hgt / 2 + (H - yc)) / 2, 0), 0.0015, H - yc - hgt / 2, "chrome", seg=6)
+    for i, it in enumerate(b.get("seasonal", [])):
+        # TODO(havas): seasonal greeting -- remove / replace after the holidays
+        x, z = it["pos"]
+        w, hgt = it["size"]
+        yc = it.get("top", 3.55) - hgt / 2
+        with M.frame(mul(mul(T(x, yc, z), RY(it.get("yaw", 0))), hang_jitter(i, 41, pitch=0.0, yaw=0.0, roll=0.4)), col=C.COL_PROPS, zone="banners"):
+            M.box((0, 0, 0), (w, hgt, 0.03), "sign_panel", bevel=0.006, seg=2)
+            M.box((0, hgt / 2 + 0.012, 0), (w + 0.02, 0.024, 0.04), "plastic_dark", bevel=0.004)
+            M.box((0, -hgt / 2 - 0.012, 0), (w + 0.02, 0.024, 0.04), "plastic_dark", bevel=0.004)
+            for yaw in (0, 180):
+                with M.frame(RY(yaw)):
+                    M.box((0, -hgt / 2 + 0.07, 0.016), (w - 0.3, 0.012, 0.002), "sign_accent", bevel=0)
+                    M.box((0, hgt / 2 - 0.07, 0.016), (w - 0.3, 0.012, 0.002), "banner_accent", bevel=0)
+                    M.text((0, hgt * 0.1, 0.019), it["title"], hgt * 0.36, "sign_glow", max_width=w - 0.4)
+                    M.text((0, -hgt * 0.24, 0.019), it.get("sub", ""), hgt * 0.13, "sign_text", max_width=w - 0.6)
+            for xs in (-w / 2 + 0.2, w / 2 - 0.2):
                 M.cyl((xs, (hgt / 2 + (H - yc)) / 2, 0), 0.0015, H - yc - hgt / 2, "chrome", seg=6)
     for it in b.get("wall", []):
         c = wall_local(it["wall"], it["center"])
@@ -1249,6 +1372,84 @@ def build_banners(M: Model):
                 M.box((0, -hgt / 2 + 0.05, 0.0105), (w - 0.06, 0.03, 0.002), "sign_accent", bevel=0)
                 M.text((0, 0.1, 0.0112), it["title"], hgt * 0.32, "banner_yellow_text", max_width=w - 0.3)
                 M.text((0, -0.17, 0.0112), it.get("sub", ""), hgt * 0.14, "sign_text", max_width=w - 0.5)
+
+
+def build_bag_dispensers(M: Model):
+    """Havas-branded produce-bag roll dispensers on the produce island ends (TODO(havas): bag artwork)."""
+    for it in M.layout.get("bagDispensers", []):
+        x, z = it["pos"]
+        with M.frame(mul(T(x, it.get("y", 0.98), z), RY(it.get("yaw", 0))), col=C.COL_PROPS, zone="produce_island"):
+            M.box((0, 0, 0.05), (0.3, 0.2, 0.1), "sign_panel", bevel=0.008, seg=2)          # roll housing
+            M.box((0, 0.105, 0.05), (0.31, 0.012, 0.105), "plastic_dark", bevel=0.003)
+            M.text((0, 0.03, 0.1015), "havas", 0.06, "banner_yellow_text", max_width=0.24)
+            M.cyl((0, -0.095, 0.07), 0.035, 0.26, "bag_film", axis="x", seg=16)              # roll
+            # torn-off bag hanging from the roll, slightly twisted
+            with M.frame(mul(T(0.02, -0.24, 0.1), RY(8))):
+                M.box((0, 0, 0), (0.17, 0.26, 0.004), "bag_film", bevel=0.0015)
+                M.text((0, 0.0, 0.0028), "havas", 0.035, "sign_panel", max_width=0.13)
+            M.box((0, -0.03, -0.004), (0.06, 0.3, 0.008), "brushed_steel", bevel=0.002)     # bracket
+
+
+def build_pallets(M: Model):
+    """Promo floor stacks on EUR pallets (1200 x 800 x 144) with kraft slip sheets between the layers,
+    and wire promo bins; both are planogram shelves (kind pallet / promo_bin) filled by gen_planogram.mjs.
+    A yellow price board on a pole tops every stack (promos.json; TODO(havas): real promo copy)."""
+    promos = _promos(M)
+    for k, it in enumerate(M.layout.get("pallets", [])):
+        x, z = it["pos"]
+        ph = it.get("layerHeight", 0.335)
+        n = it.get("layers", 3)
+        with M.frame(mul(T(x, 0, z), RY(it.get("yaw", 0))), col=C.COL_FIX, zone="pallets"):
+            M.footprint(it["id"], -0.62, 0.62, -0.42, 0.42, "pallet")
+            # pallet: bottom boards, nine blocks, stringer boards, top deck of five boards
+            for zz in (-0.35, 0.0, 0.35):
+                M.bx(-0.6, 0.6, 0.0, 0.022, zz - 0.05, zz + 0.05, "crate_wood_b", bevel=0.002)
+                for xx in (-0.545, 0.0, 0.545):
+                    M.bx(xx - 0.05, xx + 0.05, 0.022, 0.1, zz - 0.05, zz + 0.05, "crate_wood_b", bevel=0.003)
+                M.bx(-0.6, 0.6, 0.1, 0.122, zz - 0.05, zz + 0.05, "crate_wood_b", bevel=0.002)
+            for i in range(5):
+                zz = -0.4 + 0.07 + i * 0.165
+                M.bx(-0.6, 0.6, 0.122, 0.144, zz - 0.07, zz + 0.07, "crate_wood", bevel=0.002)
+            levels = []
+            for L in range(n):
+                y = 0.144 + 0.002 + L * (ph + 0.002)
+                M.bx(-0.6, 0.6, y - 0.002, y, -0.4, 0.4, "kraft_liner", bevel=0.0005)
+                levels.append((y, ph, 0.0, 0.8, None))  # next slip sheet bottom = y + ph
+            add_shelf(M, it["id"], "pallet", it.get("department", "drinks"), (0, 0, 0.4), 0, 1.2, 0.8, levels,
+                      {"product": it["product"]})
+            # price board on a pole behind the stack
+            top = 0.146 + n * (ph + 0.002)
+            M.cyl((0.0, (top + 1.75) / 2, -0.36), 0.012, 1.75 - top, "chrome", seg=10)
+            with M.frame(T(0.0, 1.95, -0.36)):
+                M.box((0, 0, 0), (0.62, 0.42, 0.006), "banner_yellow", bevel=0.002)
+                M.box((0, 0.21, 0), (0.64, 0.02, 0.012), "plastic_dark", bevel=0.003)
+                pr = promos[k % len(promos)] if promos else None
+                for yaw in (0, 180):
+                    with M.frame(RY(yaw)):
+                        M.box((0, 0.15, 0.0036), (0.6, 0.09, 0.001), "sign_panel", bevel=0)
+                        M.text((0, 0.15, 0.0058), "AKSIYA", 0.055, "banner_yellow_text", max_width=0.5)
+                        if pr:
+                            M.text((0, 0.04, 0.0036), pr["pct"], 0.11, "banner_accent", max_width=0.5)
+                            M.box((0, -0.11, 0.0034), (0.54, 0.14, 0.0008), "print_white", bevel=0)
+                            M.text((0, -0.105, 0.0052), pr["new"] + " so'm", 0.07, "banner_ink", max_width=0.5)
+    for it in M.layout.get("promoBins", []):
+        x, z = it["pos"]
+        w, d, h = it.get("size", [0.8, 0.6, 0.62])
+        with M.frame(mul(T(x, 0, z), RY(it.get("yaw", 0))), col=C.COL_FIX, zone="promo_bins"):
+            M.footprint(it["id"], -w / 2 - 0.02, w / 2 + 0.02, -d / 2 - 0.02, d / 2 + 0.02, "promo_bin")
+            # green body with a yellow band, black top rim, product floor at 0.36 (bin filled to the rim)
+            M.bx(-w / 2, w / 2, 0.03, h, -d / 2, d / 2, "sign_panel", bevel=0.01, seg=2)
+            M.bx(-w / 2 - 0.012, w / 2 + 0.012, h - 0.03, h + 0.01, -d / 2 - 0.012, d / 2 + 0.012, "plastic_dark", bevel=0.006)
+            M.bx(-w / 2 - 0.003, w / 2 + 0.003, h * 0.42, h * 0.42 + 0.11, -d / 2 - 0.003, d / 2 + 0.003, "sign_accent", bevel=0.002)
+            M.bx(-w / 2 + 0.02, w / 2 - 0.02, 0.0, 0.03, -d / 2 + 0.02, d / 2 - 0.02, "rubber_black", bevel=0.004)
+            for yaw in (0, 180):
+                with M.frame(RY(yaw)):
+                    M.text((0, h * 0.42 + 0.055, d / 2 + 0.006), "AKSIYA", 0.07, "banner_ink", max_width=w - 0.1)
+                    M.text((0, h * 0.72, d / 2 + 0.002), "havas", 0.1, "banner_yellow_text", max_width=w - 0.2)
+            fl = h - 0.16
+            M.bx(-w / 2 + 0.015, w / 2 - 0.015, fl - 0.01, fl, -d / 2 + 0.015, d / 2 - 0.015, "kraft_liner", bevel=0.001)
+            add_shelf(M, it["id"], "promo_bin", it.get("department", "drinks"), (0, 0, d / 2 - 0.015), 0, w - 0.03, d - 0.03,
+                      [(fl, 0.4, 0.0, d - 0.03, None)], {"product": it["product"]})
 
 
 def build(layout: dict) -> Model:
@@ -1269,6 +1470,8 @@ def build(layout: dict) -> Model:
     build_floor_markings(M)
     build_signs(M)
     build_banners(M)
+    build_bag_dispensers(M)
+    build_pallets(M)
     build_carts_baskets(M)
     build_helpers(M)
     return M
@@ -1285,7 +1488,9 @@ def part_tris(p):
     if p["kind"] == "cyl":
         return 4 * p["seg"] - 4
     if p["kind"] == "text":
-        return 60 * len(p["text"].replace(" ", ""))
+        h = p["height"]
+        res = 1 if h < 0.04 else 2 if h < 0.1 else 3 if h < 0.2 else 4
+        return 15 * res * len(p["text"].replace(" ", ""))
     return 0
 
 
@@ -1391,8 +1596,8 @@ def validate(M: Model):
     cams = L["cameras"]
     if not 65 <= cams["fov"] <= 70:
         errors.append(f"camera fov {cams['fov']} outside 65-70")
-    if [v["id"] for v in cams["views"]] != REQUIRED_VIEWS:
-        errors.append(f"camera views must be {REQUIRED_VIEWS}")
+    if [v["id"] for v in cams["views"]][: len(REQUIRED_VIEWS)] != REQUIRED_VIEWS:
+        errors.append(f"camera views must start with {REQUIRED_VIEWS}")
     pts = [("spawn", L["spawn"]["pos"])] + [(v["id"], v["pos"]) for v in cams["views"]]
     for name, p in pts:
         if abs(p[1] - cams["eyeHeight"]) > 1e-6:

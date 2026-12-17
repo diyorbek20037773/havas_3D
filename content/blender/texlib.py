@@ -223,3 +223,27 @@ def slot_mask(px=512, cols=8, rows=5, hole_w=0.55, hole_h=0.6, radius=0.25):
     qx, qy = np.maximum(ax - (1 - r), 0), np.maximum(ay - (1 - r), 0)
     inside = ((ax <= 1) & (ay <= 1) & (qx * qx + qy * qy <= r * r)).astype(np.float32)
     return 1 - inside
+
+
+def open_cell(px=1024, cells=4, fin=0.09, seed=11):
+    """Open-cell (grid) ceiling seen from below, one repeat = `cells` x `cells` cells: anthracite metal
+    fins around near-black cells (the dark plenum above). Albedo, roughness and a fin-relief normal."""
+    rng = np.random.default_rng(seed)
+    u = (np.arange(px) + 0.5) / px * cells % 1.0
+    d = np.minimum(u, 1 - u)  # distance to the nearest fin centre, in cells
+    dist = np.minimum(d[:, None], d[None, :])
+    edge = 1.5 / (px / cells)
+    f = np.clip((fin / 2 - dist) / edge + 0.5, 0, 1).astype(np.float32)  # 1 = fin
+    # plenum: near black with faint blotches (dust, ducts and sprinkler pipes far above)
+    noise = blur(rng.normal(0, 1, (px // 16, px // 16)).astype(np.float32), 1)
+    noise = resize(noise[..., None].repeat(3, -1), px, px)[..., 0]
+    cell = np.clip(0.055 + 0.012 * noise, 0.045, 0.08)
+    # fins: satin anthracite, the lower lip slightly brighter where it catches the lamp light
+    lip = np.clip(1 - dist / (fin / 2 + 1e-6), 0, 1) * f
+    fin_c = 0.21 + 0.05 * lip
+    v = cell * (1 - f) + fin_c * f
+    alb = np.stack([v * 0.97, v * 0.98, v * 1.0], -1).astype(np.float32)
+    rough = (0.92 * (1 - f) + (0.48 - 0.1 * lip) * f).astype(np.float32)
+    height = blur(f, 1)
+    normal = height_to_normal(height, strength=3.0)
+    return {"albedo": alb, "rough": rough, "normal": normal}

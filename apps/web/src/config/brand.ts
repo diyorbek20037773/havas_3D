@@ -14,3 +14,17 @@ export const neutral = {
   grey300: '#c4c4c4',
   grey100: '#f0f0ee',
 } as const;
+
+// Department colours for map blocks (UI only, muted so the brand colours stay the accents).
+// TODO(havas): confirm department colour coding with the brandbook.
+export const departmentColors: Record<string, string> = {
+  produce: '#6fa85a',
+  bread: '#d2a15a',
+  dairy: '#8dbad8',
+  meat: '#c8645a',
+  grocery: '#dcbc5c',
+  drinks: '#4f9fba',
+  sweets: '#bb74a2',
+  tea_coffee: '#93745a',
+  household: '#8696ad',
+};

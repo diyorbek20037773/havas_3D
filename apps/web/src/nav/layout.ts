@@ -52,4 +52,8 @@ export interface StoreLayout {
     loose: { pos: Pt; yaw: number }[];
   };
   spawn: { pos: [number, number, number]; target: [number, number, number] };
+  /** Floor promo stacks on EUR pallets (1.2 x 0.8 m). */
+  pallets?: { id: string; pos: Pt; yaw?: number }[];
+  /** Free-standing promo bins (size = [w, d, h]). */
+  promoBins?: { id: string; pos: Pt; yaw?: number; size?: [number, number, number] }[];
 }

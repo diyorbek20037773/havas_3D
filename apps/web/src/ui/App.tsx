@@ -11,7 +11,11 @@ import { SettingsPanel } from './SettingsPanel';
 import { ProductCard } from './ProductCard';
 import { RecipesPanel } from './RecipesPanel';
 import { SearchPanel } from './SearchPanel';
+import { clearPath } from '../nav/navigator';
+import { lang } from '../i18n';
 import { closePanel, entered, openPanel, panel } from '../state/ui';
+import { Toast } from './Toast';
+import { toggleFpCart } from '../world/fpCart';
 
 function isTyping(): boolean {
   const el = document.activeElement;
@@ -38,6 +42,27 @@ export function App() {
         else if (!panel.value) openPanel('map');
         return;
       }
+      if (e.code === 'KeyH') {
+        e.preventDefault();
+        if (panel.value === 'settings') closePanel();
+        else if (!panel.value) openPanel('settings');
+        return;
+      }
+      if (e.code === 'KeyL') {
+        e.preventDefault();
+        lang.value = lang.value === 'uz' ? 'ru' : 'uz';
+        return;
+      }
+      if (e.code === 'KeyT') {
+        e.preventDefault();
+        toggleFpCart();
+        return;
+      }
+      if (e.code === 'KeyX') {
+        e.preventDefault();
+        clearPath();
+        return;
+      }
       const k = e.key.toLowerCase();
       if (k === 'f' || k === 'а') {
         e.preventDefault();
@@ -57,6 +82,7 @@ export function App() {
       <Hud />
       <Joystick />
       <FadeOverlay />
+      <Toast />
       {p === 'search' && <SearchPanel />}
       {p === 'card' && <ProductCard />}
       {p === 'cart' && <CartPanel />}

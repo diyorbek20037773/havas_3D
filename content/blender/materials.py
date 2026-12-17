@@ -157,6 +157,8 @@ def build_material(mat, key, spec, maps):
     elif shader == "emissive":
         if "cct" in spec:
             rgb = C.cct_to_linear_rgb(spec["cct"])
+        elif "emit_brand" in spec:  # brand colours only from apps/web/src/config/brand.ts
+            rgb = tuple(C.srgb_to_linear(v) for v in C.hex_to_srgb(C.read_brand()[spec["emit_brand"]]))
         else:
             rgb = tuple(C.srgb_to_linear(v) for v in C.hex_to_srgb(spec["emit_hex"]))
         set_in(bsdf, ["Emission Color", "Emission"], (*rgb, 1.0))

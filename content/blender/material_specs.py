@@ -21,17 +21,19 @@ import texlib as TX
 # detail alone is ~0.5 % and vanished in WebP, leaving flat colour (rule 1).
 MATERIALS: dict[str, dict] = {
     # --- architecture -------------------------------------------------------------------------
-    # mid-tone porcelain (~0.56) with a visible darker grout so fixtures read against it
-    # warm sand porcelain (~0.58) with a visible darker grout so fixtures read against it
+    # art direction (warm, lived-in store): terracotta / clay porcelain, 600 mm, light warm-grey grout,
+    # semi-polished (soft, blurred reflections of the lamps), visible slab-to-slab tone variation
     "floor_tile": {"recipe": "floor_tiles", "size": 1.2, "rough_size": 4.8,
-                   "params": {"target": 0.55, "grout_hex": "#5a544c", "grout_mm": 5.0, "tint": "#d4ccc0", "saturation": 0.35}},
+                   "params": {"target": 0.44, "grout_hex": "#a89c8e", "grout_mm": 5.0, "tint": "#a0745a", "saturation": 0.22,
+                              "tint_jitter": 0.055, "rough_lo": 0.16, "rough_hi": 0.32}},
     # warm cream emulsion (albedo ~0.75, CLAUDE.md rule 2), never pure white
-    "wall_paint": {"base": {"tex": "plaster", "target": 0.74, "sat": 0.25, "contrast": 2.6, "tint": "#e9e0d1"},
+    # warm beige emulsion (albedo ~0.66): no large grey-white surfaces
+    "wall_paint": {"base": {"tex": "plaster", "target": 0.68, "sat": 0.3, "contrast": 2.6, "tint": "#d8c9b2"},
                    "rough": {"tex": "plaster", "lo": 0.78, "hi": 0.93, "wear": ("imperfections", -0.12)},
                    "normal": {"tex": "plaster", "strength": 0.5}, "size": (2.0, 1.0)},
-    "ceiling_tile": {"base": {"tex": "ceiling", "target": 0.79, "sat": 0.0, "contrast": 1.0},
-                     "rough": {"tex": "ceiling", "lo": 0.86, "hi": 0.97}, "normal": {"tex": "ceiling", "strength": 1.0}, "size": 3.6},
-    "shell": {"base": {"color": "#7d7d7b", "detail": "plaster"}, "rough": {"tex": "plaster", "lo": 0.85, "hi": 0.95}, "size": 2.0},
+    # open-cell grid ceiling: anthracite fins (150 mm cells) over the black plenum (procedural, no source texture)
+    "ceiling_tile": {"recipe": "open_cell", "size": 0.6},
+    "shell": {"base": {"color": "#1d1d1e", "detail": "plaster"}, "rough": {"tex": "plaster", "lo": 0.85, "hi": 0.95}, "size": 2.0},
     "skirting": {"base": {"color": "#3b3c3e", "detail": "plaster", "contrast": 0.6},
                  "rough": {"tex": "plastic", "lo": 0.4, "hi": 0.55, "wear": ("imperfections", 0.15)}, "normal": {"tex": "plastic", "strength": 0.3}, "size": 0.5},
     "exterior_paving": {"base": {"tex": "pavement", "target": 0.42, "sat": 0.6}, "rough": {"tex": "pavement", "lo": 0.75, "hi": 0.95},
@@ -46,15 +48,16 @@ MATERIALS: dict[str, dict] = {
     "light_housing": {"base": {"color": "#cbccca", "detail": "plaster", "contrast": 0.6},
                       "rough": {"tex": "plastic", "lo": 0.32, "hi": 0.45}, "normal": {"tex": "plastic", "strength": 0.2}, "size": 0.5},
     # --- gondolas and chillers ------------------------------------------------------------------
-    "gondola_paint": {"base": {"color": "#c4c3bd", "detail": "plaster", "contrast": 1.6},
+    # anthracite powder-coat gondolas: the packs carry the colour, the steel recedes
+    "gondola_paint": {"base": {"color": "#4a4d51", "detail": "plaster", "contrast": 1.2},
                       "rough": {"tex": "plastic", "lo": 0.26, "hi": 0.4, "wear": ("imperfections", 0.14)}, "normal": {"tex": "plastic", "strength": 0.35}, "size": 0.5},
-    "gondola_back": {"base": {"color": "#b4b2ac", "detail": "plaster", "contrast": 0.45}, "perforate": {"pitch": 0.025, "d": 0.006},
+    "gondola_back": {"base": {"color": "#3c3f43", "detail": "plaster", "contrast": 0.45}, "perforate": {"pitch": 0.025, "d": 0.006},
                      "rough": {"tex": "plastic", "lo": 0.38, "hi": 0.52, "wear": ("imperfections", 0.1)}, "normal": {"tex": "plastic", "strength": 0.35}, "size": 0.5},
     "gondola_dark": {"base": {"color": "#2a2b2d", "detail": "plaster", "contrast": 0.6},
                      "rough": {"tex": "plastic", "lo": 0.4, "hi": 0.55, "wear": ("imperfections", 0.15)}, "normal": {"tex": "plastic", "strength": 0.35}, "size": 0.5},
     "price_rail": {"base": {"color": "#5f6266", "detail": "plaster", "contrast": 0.6},
                    "rough": {"tex": "plastic", "lo": 0.22, "hi": 0.32, "wear": ("fingerprints", 0.12)}, "normal": {"tex": "plastic", "strength": 0.2}, "size": 0.5},
-    "chiller_body": {"base": {"color": "#d6d7d3", "detail": "plastic", "contrast": 0.2},
+    "chiller_body": {"base": {"color": "#3a3d40", "detail": "plastic", "contrast": 0.2},
                      "rough": {"tex": "plastic", "lo": 0.28, "hi": 0.42, "wear": ("imperfections", 0.12)}, "normal": {"tex": "plastic", "strength": 0.25}, "size": 0.5},
     "chiller_interior": {"base": {"color": "#cccecd", "detail": "plaster", "contrast": 0.6},
                          "rough": {"tex": "plastic", "lo": 0.25, "hi": 0.38, "wear": ("fingerprints", 0.1)}, "normal": {"tex": "plastic", "strength": 0.2}, "size": 0.5},
@@ -78,7 +81,7 @@ MATERIALS: dict[str, dict] = {
     "kraft_liner": {"base": {"color": "#9c7f58", "detail": "plaster", "contrast": 1.2},
                     "rough": {"tex": "plaster", "lo": 0.82, "hi": 0.95, "wear": ("imperfections", 0.08)}, "normal": {"tex": "plaster", "strength": 0.7}, "size": 0.35},
     # --- checkout ---------------------------------------------------------------------------------
-    "checkout_body": {"base": {"color": "#c2c3bf", "detail": "plaster", "contrast": 1.8},
+    "checkout_body": {"base": {"color": "#3e4144", "detail": "plaster", "contrast": 1.4},
                       "rough": {"tex": "plastic", "lo": 0.32, "hi": 0.45, "wear": ("imperfections", 0.12)}, "normal": {"tex": "plastic", "strength": 0.25}, "size": 0.5},
     "rubber_belt": {"base": {"color": "#1e1f21", "detail": "rubber", "contrast": 0.3},
                     "rough": {"tex": "rubber", "lo": 0.55, "hi": 0.75, "wear": ("fingerprints", -0.12)}, "normal": {"tex": "rubber", "strength": 0.6}, "size": 0.3},
@@ -108,9 +111,10 @@ MATERIALS: dict[str, dict] = {
                      "alpha": {"recipe": "slots"}, "size": 0.16},
     "plastic_grip": {"base": {"color": "#1f2021", "detail": "rubber", "contrast": 0.2}, "rough": {"tex": "rubber", "lo": 0.5, "hi": 0.65}, "size": 0.2},
     # --- detail pass: wall cladding, ceiling structure, services --------------------------------
-    "wall_panel": {"base": {"color": "#8f806e", "detail": "plaster", "contrast": 2.4},
+    # lower-wall band: dark green-grey HPL (~1.2 m) under a wood cap rail
+    "wall_panel": {"base": {"color": "#38433f", "detail": "plaster", "contrast": 1.8},
                    "rough": {"tex": "plastic", "lo": 0.34, "hi": 0.48, "wear": ("imperfections", 0.14)}, "normal": {"tex": "plastic", "strength": 0.25}, "size": 1.0},
-    "tbar": {"base": {"color": "#e2e1dc", "detail": "plastic", "contrast": 0.3},
+    "tbar": {"base": {"color": "#2c2d2f", "detail": "plastic", "contrast": 0.3},
              "rough": {"tex": "plastic", "lo": 0.32, "hi": 0.45}, "normal": {"tex": "plastic", "strength": 0.15}, "size": 0.5},
     "track_black": {"base": {"color": "#161616", "detail": "plastic", "contrast": 0.3},
                     "rough": {"tex": "plastic", "lo": 0.42, "hi": 0.58, "wear": ("fingerprints", 0.08)}, "normal": {"tex": "plastic", "strength": 0.2}, "size": 0.3},
@@ -132,6 +136,14 @@ MATERIALS: dict[str, dict] = {
     "sign_accent": {"base": {"brand": "yellow", "detail": "plaster", "contrast": 0.22},
                     "rough": {"tex": "plastic", "lo": 0.28, "hi": 0.38}, "normal": {"tex": "plastic", "strength": 0.15}, "size": 0.5},
     "sign_text": {"base": {"brand": "white", "detail": "plaster", "contrast": 0.6}, "rough": {"tex": "plastic", "lo": 0.3, "hi": 0.4}, "size": 0.5},
+    # lightbox letters of the department signs: brand yellow acrylic faces, softly back-lit (bloom just catches it)
+    "sign_glow": {"shader": "emissive", "emit_brand": "yellow", "strength": 1.6, "base_color": "#c9b200",
+                  "rough": {"tex": "plastic", "lo": 0.25, "hi": 0.35}, "size": 0.5},
+    # plain white print on banners / price boxes
+    "print_white": {"base": {"color": "#ecebe6", "detail": "plaster", "contrast": 0.5}, "rough": {"tex": "plastic", "lo": 0.38, "hi": 0.5}, "size": 0.4},
+    # produce-roll bags: thin translucent-looking HDPE film (satin, slightly yellowish)
+    "bag_film": {"base": {"color": "#e8e2c2", "detail": "plastic", "contrast": 0.6}, "rough": {"tex": "plastic", "lo": 0.3, "hi": 0.5},
+                 "normal": {"tex": "plaster", "strength": 0.6}, "size": 0.25},
     # --- transparent ------------------------------------------------------------------------------
     "glass": {"shader": "glass", "tint": "#eef5f2", "rough": {"tex": "fingerprints", "lo": 0.0, "hi": 0.08}, "size": 0.6},
     "acrylic": {"shader": "glass", "tint": "#f2f4f4", "rough": {"tex": "fingerprints", "lo": 0.02, "hi": 0.1}, "size": 0.6},
@@ -171,6 +183,13 @@ def _perforation(shape, size_wh, pitch: float, d: float):
 def build_maps(key: str, spec: dict, io) -> dict:
     out = {"size": _wh(spec.get("size", 1.0)), "alpha": None}
     out["rough_size"] = _wh(spec.get("rough_size", spec.get("size", 1.0)))
+
+    if spec.get("recipe") == "open_cell":
+        res = TX.open_cell()
+        out["albedo"] = io.save(f"{key}_albedo", res["albedo"], True)
+        out["rough"] = io.save(f"{key}_rough", res["rough"], False)
+        out["normal"] = io.save(f"{key}_normal", res["normal"], False)
+        return out
 
     if spec.get("recipe") == "floor_tiles":
         res = TX.floor_tiles(io.load("terrazzo", "color"), io.load("terrazzo", "roughness"), 0.3, io.load("imperfections", "color"),

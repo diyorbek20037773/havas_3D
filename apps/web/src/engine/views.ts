@@ -12,7 +12,10 @@ export interface CameraView {
 }
 
 /** Extra views not in the layout: bay `shelf` seen from `dist` m at eye height. */
-export const EXTRA_VIEWS: Record<string, { shelf: string; dist: number; lookY: number; side?: number }> = {
+export const EXTRA_VIEWS: Record<
+  string,
+  { shelf: string; dist: number; lookY: number; side?: number }
+> = {
   shelf1m: { shelf: 'E6', dist: 1.0, lookY: 1.05 },
   dairy1m: { shelf: 'DY3', dist: 1.1, lookY: 1.0 },
   bread1m: { shelf: 'BI2', dist: 1.2, lookY: 0.8 },

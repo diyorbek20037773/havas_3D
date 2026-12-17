@@ -41,7 +41,7 @@ import lighting  # noqa: E402
 OUT = os.path.join(C.BUILD, "lightmaps")
 NOT_BAKED = {"alu_frame", "chiller_trim", "brushed_steel", "chrome", "wire_mesh", "galvanized",  # metals: no diffuse
              "sign_text", "banner_yellow_text", "banner_accent", "banner_ink", "tbar", "track_black",
-             "led_diffuser", "chiller_led", "led_spot", "screen_glow", "glass", "acrylic", "glass_dark"}
+             "led_diffuser", "chiller_led", "led_spot", "screen_glow", "sign_glow", "glass", "acrylic", "glass_dark"}
 DROP = {"shell"}
 ATLAS_SIZE = {"arch": 2048, "fix": 3072, "ext": 1024}
 # Packing margin (texels per island side) where the 6 px @ 4096 default does not fit. The fixture atlas has

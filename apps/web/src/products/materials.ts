@@ -3,7 +3,15 @@
  * Per-instance data (see INSTANCE_STRIDE) picks the label tile, body/cap colours, highlight and shade.
  * Regions (vertex attribute `region`): 0 label print, 1 body colour, 2 cap colour, 3 clear shell, 4 bare metal.
  */
-import { DoubleSide, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Vector4, type Node, type Texture, type TextureNode } from 'three/webgpu';
+import {
+  DoubleSide,
+  MeshBasicNodeMaterial,
+  MeshStandardNodeMaterial,
+  Vector4,
+  type Node,
+  type Texture,
+  type TextureNode,
+} from 'three/webgpu';
 import {
   abs,
   attribute,
@@ -20,6 +28,7 @@ import {
   fwidth,
   length,
   max,
+  min,
   mix,
   mx_noise_float,
   normalLocal,
@@ -112,7 +121,11 @@ function occlusion(refH: number) {
  * shader code, so WebGPU compiles ONE opaque and ONE clear pipeline instead of one per archetype
  * (each D3D12/Metal pipeline compile costs ~0.2-0.3 s and stalls frames).
  */
-export function opaqueMaterial(atlas: Texture, mat: ArchetypeMaterial, refH: number): MeshStandardNodeMaterial {
+export function opaqueMaterial(
+  atlas: Texture,
+  mat: ArchetypeMaterial,
+  refH: number,
+): MeshStandardNodeMaterial {
   const m = withEnvDiffuse(new MeshStandardNodeMaterial(), probeWeight.oneMinus());
   const u = {
     rough: uniform(new Vector4(mat.label.rough, mat.body.rough, mat.cap.rough, mat.metal.rough)),
@@ -135,12 +148,19 @@ export function opaqueMaterial(atlas: Texture, mat: ArchetypeMaterial, refH: num
   const seedVar = fract(iMisc.y.mul(0.618)).sub(0.5);
   // brushed aluminium (cans): fine streaks running around the can, cheap sine bands across height
   const yb = positionGeometry.y.mul(1900).add(iMisc.y);
-  const brushed = sin(yb).mul(sin(yb.mul(0.37).add(1.3))).mul(0.5).mul(u.aniso);
+  const brushed = sin(yb)
+    .mul(sin(yb.mul(0.37).add(1.3)))
+    .mul(0.5)
+    .mul(u.aniso);
   // ink is slightly glossier than unprinted stock: darker print -> a touch smoother
   const ink = float(1).sub(dot(print.rgb, vec3(0.333)));
   const roughLabel = u.rough.x.add(seedVar.mul(u.grain)).add(brushed.mul(0.1)).sub(ink.mul(0.06));
   const roughMetal = u.rough.w.add(seedVar.mul(0.06)).add(brushed.mul(0.18));
-  m.roughnessNode = clamp(select(isL, roughLabel, select(isB, u.rough.y, select(isC, u.rough.z, roughMetal))), 0.04, 1);
+  m.roughnessNode = clamp(
+    select(isL, roughLabel, select(isB, u.rough.y, select(isC, u.rough.z, roughMetal))),
+    0.04,
+    1,
+  );
   const metal = select(isL, u.metal.x, select(isB, u.metal.y, select(isC, u.metal.z, u.metal.w)));
   m.metalnessNode = metal;
   m.emissiveNode = highlight().add(probeDiffuse(albedo, metal));
@@ -168,7 +188,9 @@ export function clearMaterial(mat: ArchetypeMaterial): MeshStandardNodeMaterial 
   // light passing through the bottle from behind and above (the shelf back and the ceiling LEDs),
   // filtered by the liquid; a transparent pass cannot read the screen behind it, so use the probes
   const vW = cameraPosition.sub(positionWorld).normalize();
-  const back = probeIrradiance(vW.negate()).mul(0.55).add(probeIrradiance(vec3(0, 1, 0)).mul(0.45));
+  const back = probeIrradiance(vW.negate())
+    .mul(0.55)
+    .add(probeIrradiance(vec3(0, 1, 0)).mul(0.45));
   // through the middle the light from behind comes straight through; towards the silhouette the
   // refraction bends the view onto the darker shelf and neighbours, so the edges darken
   const transmitted = tint.mul(back).mul(iMisc.x).mul(pow(facing, 0.8)).mul(0.5);
@@ -241,9 +263,17 @@ export function scanProduceMaterial(albedoTex: Texture, nrTex: Texture): MeshSta
   const p = positionGeometry.add(so);
   const blushN = mx_noise_float(p.mul(9).add(seed.mul(0.13)));
   const blush = smoothstep(-0.25, 0.45, blushN).sub(0.4).mul(iCap.y).mul(1.2);
-  const blushTint = vec3(float(1).add(blush.mul(0.5)), float(1).add(blush.mul(0.05)), float(1).sub(blush.mul(0.4)));
+  const blushTint = vec3(
+    float(1).add(blush.mul(0.5)),
+    float(1).add(blush.mul(0.05)),
+    float(1).sub(blush.mul(0.4)),
+  );
   const occ = pileOcclusion();
-  const albedo = a.rgb.mul(iBody.rgb).mul(iMisc.x).mul(max(blushTint, vec3(0.3))).mul(occ);
+  const albedo = a.rgb
+    .mul(iBody.rgb)
+    .mul(iMisc.x)
+    .mul(max(blushTint, vec3(0.3)))
+    .mul(occ);
   m.colorNode = albedo;
   // normal x/y in R/G (B holds roughness): rebuild z, repack for normalMap. The mesh stores v = 1 - v_blender
   // (flipY = false), so the derivative tangent frame's bitangent runs against the bake's +Y: flip green
@@ -255,7 +285,9 @@ export function scanProduceMaterial(albedoTex: Texture, nrTex: Texture): MeshSta
   m.roughnessNode = rough;
   m.metalnessNode = float(0);
   m.aoNode = occ;
-  m.emissiveNode = highlight().add(probeDiffuse(albedo)).add(ledHighlight(nView as Node<'vec3'>, rough, occ));
+  m.emissiveNode = highlight()
+    .add(probeDiffuse(albedo))
+    .add(ledHighlight(nView as Node<'vec3'>, rough, occ));
   return m;
 }
 
@@ -274,7 +306,10 @@ function scanSkin(tex: Texture, cols: number, rows: number): Node<'float'> {
   const at = (pl: Node<'vec2'>) => {
     const tri = abs(fract(pl.div(0.1)).mul(2).sub(1));
     const local = vec2(0.3).add(tri.mul(0.4));
-    const n = texture(tex, vec2(col.add(local.x).div(cols), float(1).sub(row.add(local.y).div(rows))));
+    const n = texture(
+      tex,
+      vec2(col.add(local.x).div(cols), float(1).sub(row.add(local.y).div(rows))),
+    );
     scanNodes.albedo.push(n as unknown as TextureNode);
     return dot(n.rgb, lw);
   };
@@ -300,7 +335,11 @@ function scanSkin(tex: Texture, cols: number, rows: number): Node<'float'> {
  * lenticels, potato eyes) seeded by the instance, and an occlusion term that darkens the faces turned
  * towards the pile (contact shadow between pieces, rule 5).
  */
-export function produceMaterial(scanAlbedo: Texture | null = null, cols = 4, rows = 3): MeshStandardNodeMaterial {
+export function produceMaterial(
+  scanAlbedo: Texture | null = null,
+  cols = 4,
+  rows = 3,
+): MeshStandardNodeMaterial {
   const m = withEnvDiffuse(new MeshStandardNodeMaterial(), probeWeight.oneMinus());
   const vc = vertexColor();
   const seed = iMisc.y;
@@ -314,13 +353,19 @@ export function produceMaterial(scanAlbedo: Texture | null = null, cols = 4, row
   const freq = iLabel.y;
   // fade micro detail out where a pore is smaller than ~2 px (no sparkle at distance)
   const px = length(fwidth(positionGeometry));
-  const fade = float(1).sub(smoothstep(0.18, 0.5, px.mul(freq))).mul(produceDetail);
+  const fade = float(1)
+    .sub(smoothstep(0.18, 0.5, px.mul(freq)))
+    .mul(produceDetail);
   // second, coarser skin octave (orange-peel dimples, apple russet, potato skin): ~3x the pore size, so it
   // still reads at 1 m where the pores themselves are sub-pixel
-  const fade2 = float(1).sub(smoothstep(0.25, 0.7, px.mul(freq).mul(0.3))).mul(produceDetail);
+  const fade2 = float(1)
+    .sub(smoothstep(0.25, 0.7, px.mul(freq).mul(0.3)))
+    .mul(produceDetail);
   const coarse = mx_noise_float(p.mul(freq.mul(0.3)).add(5.7));
   // faint per-piece blotches (blush, bruises, ripeness) at two scales
-  const mottle = mx_noise_float(p.mul(38)).add(mx_noise_float(p.mul(11).add(3.1)).mul(0.8)).mul(iCap.y);
+  const mottle = mx_noise_float(p.mul(38))
+    .add(mx_noise_float(p.mul(11).add(3.1)).mul(0.8))
+    .mul(iCap.y);
   const spotN = mx_noise_float(p.mul(freq.mul(0.42)).add(11.3));
   const spot = smoothstep(0.42, 0.62, spotN).mul(fade.mul(0.7).add(0.3));
   const fine = mx_noise_float(p.mul(freq));
@@ -330,7 +375,11 @@ export function produceMaterial(scanAlbedo: Texture | null = null, cols = 4, row
   // shoulder of a tomato or orange), scaled by the skin's mottle amount
   const blushN = mx_noise_float(p.mul(9).add(seed.mul(0.13)));
   const blush = smoothstep(-0.25, 0.45, blushN).sub(0.4).mul(iCap.y).mul(1.6);
-  const blushTint = vec3(float(1).add(blush.mul(0.55)), float(1).add(blush.mul(0.05)), float(1).sub(blush.mul(0.45)));
+  const blushTint = vec3(
+    float(1).add(blush.mul(0.55)),
+    float(1).add(blush.mul(0.05)),
+    float(1).sub(blush.mul(0.45)),
+  );
   // real skin structure borrowed from the nearest photoscan (iBody.w = atlas tile + 1, 0 = none): the
   // tile's luminance relative to its own mean modulates the albedo and feeds the bump
   const skin = scanAlbedo ? scanSkin(scanAlbedo, cols, rows) : null;
@@ -347,7 +396,11 @@ export function produceMaterial(scanAlbedo: Texture | null = null, cols = 4, row
   m.colorNode = albedo;
   // pores/lenticels: dimples in the height; spots are slightly raised (eyes are sunken)
   // amplitude ~ bump * 0.08 / freq -> peak slope ~ 0.5 * bump, independent of the pore size
-  const hFine = fine.mul(0.6).add(spot.mul(sign(speck)).mul(0.4)).mul(fade).mul(float(0.08).div(freq));
+  const hFine = fine
+    .mul(0.6)
+    .add(spot.mul(sign(speck)).mul(0.4))
+    .mul(fade)
+    .mul(float(0.08).div(freq));
   const hCoarse = coarse.mul(fade2).mul(float(0.08 * 0.55).div(freq.mul(0.3)));
   const hSkin = skin ? skin.sub(1).mul(0.0012).mul(fade2) : float(0);
   const h = hFine.add(hCoarse).mul(iLabel.x).add(hSkin);
@@ -367,7 +420,9 @@ export function produceMaterial(scanAlbedo: Texture | null = null, cols = 4, row
   m.metalnessNode = float(0);
   // specular is occluded in the crevices too (cheap: scale by the same pile occlusion)
   m.aoNode = occ;
-  m.emissiveNode = highlight().add(probeDiffuse(albedo)).add(ledHighlight(nView, roughC, occ));
+  m.emissiveNode = highlight()
+    .add(probeDiffuse(albedo))
+    .add(ledHighlight(nView, roughC, occ));
   return m;
 }
 
@@ -394,11 +449,15 @@ function ledHighlight(nView: Node<'vec3'>, rough: Node<'float'>, occ: Node<'floa
   const hitX = positionWorld.x.add(r.x.mul(t));
   const d = abs(fract(hitX.sub(LED_X0).div(LED_PERIOD).add(0.5)).sub(0.5)).mul(LED_PERIOD);
   const w = float(0.05).add(rough.mul(rough).mul(t).mul(1.2));
-  const streak = float(1).sub(smoothstep(w.mul(0.35), w, d)).mul(float(0.05).div(w));
+  const streak = float(1)
+    .sub(smoothstep(w.mul(0.35), w, d))
+    .mul(float(0.05).div(w));
   // only the lines nearly overhead (a convex skin reflects the whole ceiling; more lines read as stripes)
   const up = smoothstep(0.4, 0.8, r.y);
   const fres = float(0.04).add(pow(float(1).sub(saturate(dot(nW, vW))), 5).mul(0.96));
-  return probeIrradiance(vec3(0, 1, 0)).mul(produceLedGain).mul(streak.mul(up).mul(fres).mul(occ));
+  return probeIrradiance(vec3(0, 1, 0))
+    .mul(produceLedGain)
+    .mul(streak.mul(up).mul(fres).mul(occ));
 }
 
 /** Far LOD card: front print repeated facings x stack, alpha-cut silhouette. */
@@ -457,5 +516,34 @@ export function contactMaterial(): MeshBasicNodeMaterial {
   const a = select(iMisc.y.greaterThan(0.5), ramp, core).mul(iMisc.x);
   m.colorNode = vec3(0.0);
   m.opacityNode = a;
+  return m;
+}
+
+/**
+ * Knitted mesh net of a produce bag (potatoes, onions): a diamond net drawn from the lathe UV (u around,
+ * v along), everything between the threads discarded so the produce inside shows through (rule 7).
+ * Per instance: iBody.xyz thread colour (linear), iBody.w cells around, iMisc.x shade, iMisc.y cells
+ * along, iCap.w highlight. Threads thicken with distance (>= ~1 px) so the net never shimmers; far away
+ * it reads as the tinted mass a real net becomes.
+ */
+export function netMaterial(): MeshStandardNodeMaterial {
+  const m = withEnvDiffuse(new MeshStandardNodeMaterial(), probeWeight.oneMinus());
+  m.side = DoubleSide;
+  const a = uv().x.mul(iBody.w).add(uv().y.mul(iMisc.y));
+  const b = uv().x.mul(iBody.w).sub(uv().y.mul(iMisc.y));
+  // distance (in cells) to the nearest thread of either diagonal family
+  const da = abs(fract(a).sub(0.5)).oneMinus().sub(0.5);
+  const db = abs(fract(b).sub(0.5)).oneMinus().sub(0.5);
+  const d = min(da, db);
+  const w = clamp(max(float(0.075), max(fwidth(a), fwidth(b)).mul(0.6)), 0.0, 0.32);
+  m.maskNode = d.lessThan(w);
+  // round extruded strands: darker towards their edges, knots (both families) a touch brighter
+  const prof = float(1).sub(pow(d.div(w), 2).mul(0.45));
+  const knot = smoothstep(w, float(0), max(da, db)).mul(0.15).add(1);
+  const col = iBody.xyz.mul(prof).mul(knot).mul(iMisc.x);
+  m.colorNode = col;
+  m.roughnessNode = float(0.55);
+  m.metalnessNode = float(0);
+  m.emissiveNode = highlight().add(probeDiffuse(col));
   return m;
 }

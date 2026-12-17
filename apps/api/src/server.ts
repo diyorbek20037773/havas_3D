@@ -10,6 +10,7 @@ const app = buildApp({
   fallbackPath: cfg.fallbackPath,
   telegram: new BotApiSender(cfg.telegramToken, cfg.telegramChatId),
   trustProxy: cfg.trustProxy,
+  rateLimitMax: cfg.rateLimitMax,
   logger: true,
 });
 

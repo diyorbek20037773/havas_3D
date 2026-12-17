@@ -30,7 +30,14 @@ export interface ShelfLevel {
 
 export interface Shelf {
   id: string;
-  kind: 'gondola' | 'endcap' | 'open_chiller' | 'door_chiller' | 'bread_rack' | 'produce_table' | string;
+  kind:
+    | 'gondola'
+    | 'endcap'
+    | 'open_chiller'
+    | 'door_chiller'
+    | 'bread_rack'
+    | 'produce_table'
+    | string;
   department: string;
   /** Front-bottom-centre of the bay. */
   origin: V3;
@@ -186,10 +193,14 @@ export function layoutLevel(
     if (it.facings < 1 || it.depth < 1) errors.push(`${it.productId}: facings/depth must be >= 1`);
     const stack = it.stack ?? 1;
     if (s[1] * stack > level.clearance - 0.005)
-      errors.push(`${it.productId}: ${(s[1] * stack).toFixed(3)} m tall > clearance ${level.clearance}`);
+      errors.push(
+        `${it.productId}: ${(s[1] * stack).toFixed(3)} m tall > clearance ${level.clearance}`,
+      );
     const dNeed = it.depth * s[2] + (it.depth - 1) * ROW_GAP;
     if (dNeed > level.depth + 1e-6)
-      errors.push(`${it.productId}: ${it.depth} rows need ${dNeed.toFixed(3)} m > depth ${level.depth}`);
+      errors.push(
+        `${it.productId}: ${it.depth} rows need ${dNeed.toFixed(3)} m > depth ${level.depth}`,
+      );
     widths.push(blockWidth(s[0], it.facings));
   }
   const total = widths.reduce((a, b) => a + b, 0);
@@ -229,11 +240,19 @@ export class ShelfIndex {
     for (const it of items) {
       const shelf = this.shelves.get(it.shelf);
       if (!shelf) {
-        this.errors.push({ shelf: it.shelf, level: it.level, message: `unknown shelf (${it.productId})` });
+        this.errors.push({
+          shelf: it.shelf,
+          level: it.level,
+          message: `unknown shelf (${it.productId})`,
+        });
         continue;
       }
       if (!shelf.levels.some((l) => l.level === it.level)) {
-        this.errors.push({ shelf: it.shelf, level: it.level, message: `unknown level (${it.productId})` });
+        this.errors.push({
+          shelf: it.shelf,
+          level: it.level,
+          message: `unknown level (${it.productId})`,
+        });
         continue;
       }
       const k = `${it.shelf}/${it.level}`;

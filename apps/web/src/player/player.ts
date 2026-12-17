@@ -4,7 +4,7 @@ import { createPathLine } from '../nav/pathLine';
 import { bootNav, navWorld, playerState, pose } from '../nav/world';
 import { isBlockedAt, moveWithSlide, worldToCell } from '../nav/grid';
 import { entered, openProductCard, panel } from '../state/ui';
-import { headBob, prefersReducedMotion, sensitivity } from '../state/settings';
+import { headBob, invertY, prefersReducedMotion, sensitivity } from '../state/settings';
 import { MOVE_CODES, keys, readMove } from './input';
 import { stepVelocity, wishVelocity, WALK_SPEED } from './motion';
 
@@ -86,7 +86,10 @@ export function createPlayer(opts: PlayerOptions): Player {
   const lookBy = (dx: number, dy: number, perPx: number): void => {
     const k = perPx * sensitivity.peek();
     playerState.yaw -= dx * k;
-    playerState.pitch = Math.max(-1.2, Math.min(1.2, playerState.pitch - dy * k));
+    playerState.pitch = Math.max(
+      -1.2,
+      Math.min(1.2, playerState.pitch - dy * k * (invertY.peek() ? -1 : 1)),
+    );
   };
   let drag: {
     id: number;

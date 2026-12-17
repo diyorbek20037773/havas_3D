@@ -5,6 +5,7 @@
  * storeGlb.ts). `?blockout=1`, or a build without /assets/store/, keeps the temporary Three.js blockout
  * with its stand-in lights.
  */
+import { attachFpCart } from './fpCart';
 import {
   BackSide,
   BoxGeometry,
@@ -30,7 +31,13 @@ import { preloadAtlas } from '../products/labels/preload';
 import { buildAoDecals } from './aoDecals';
 import { captureStoreEnvironment } from './envCapture';
 import { loadBlockout } from './blockout';
-import { fetchStoreManifest, loadBakedStore, loadStoreEnvironment, STORE_BASE, type BakedStore } from './storeGlb';
+import {
+  fetchStoreManifest,
+  loadBakedStore,
+  loadStoreEnvironment,
+  STORE_BASE,
+  type BakedStore,
+} from './storeGlb';
 import { loadProbes } from './probes';
 import { BAKED_EXPOSURE } from '../engine/scene';
 import type { Shelf, ShelvesFile, V3 } from './shelves';
@@ -167,7 +174,8 @@ export async function loadStoreWorld(ctx: StoreWorldContext): Promise<void> {
   // load progress: store download 0.05-0.5, product build + pipeline compile 0.5-0.98 (they overlap)
   let fStore = 0;
   let fProducts = 0;
-  const progress = (): void => setLoadProgress(0.05 + 0.45 * fStore + 0.48 * fProducts, fStore < 1 ? 'store' : 'products');
+  const progress = (): void =>
+    setLoadProgress(0.05 + 0.45 * fStore + 0.48 * fProducts, fStore < 1 ? 'store' : 'products');
   const bakedP = manifest ? loadBakedStore(manifest, (f) => ((fStore = f), progress())) : null;
   const probesP = manifest ? loadProbes(STORE_BASE) : Promise.resolve(false);
   const [layout, shelvesFile] = await Promise.all([layoutP, shelvesP]);
@@ -181,10 +189,16 @@ export async function loadStoreWorld(ctx: StoreWorldContext): Promise<void> {
   // geometry is still downloading, the shell's compile follows once it is in (§15 "kirish <= 6 s").
   // The stand-in environment is rendered first: a PMREM render must not interleave with an async compile.
   storeEnvironment(renderer, scene, layout);
-  const productsP = Promise.all([productsModP, prefetchP, probesP]).then(async ([products, pre]) => {
-    await products.loadProducts({ scene, camera, renderer, shelvesFile }, pre, (f) => ((fProducts = f), progress()));
-    return products;
-  });
+  const productsP = Promise.all([productsModP, prefetchP, probesP]).then(
+    async ([products, pre]) => {
+      await products.loadProducts(
+        { scene, camera, renderer, shelvesFile },
+        pre,
+        (f) => ((fProducts = f), progress()),
+      );
+      return products;
+    },
+  );
   productsP.catch(() => undefined); // surfaced where it is awaited
 
   const store = await (bakedP ?? loadBlockout());
@@ -205,7 +219,10 @@ export async function loadStoreWorld(ctx: StoreWorldContext): Promise<void> {
     const hasProbes = await probesP;
     addSceneNote(`baked store (${baked.meshes} meshes, lightmaps${hasProbes ? ', probes' : ''})`);
   } else {
-    shell.add((store as Awaited<ReturnType<typeof loadBlockout>>).group, buildAoDecals(shelvesFile, layout.hall));
+    shell.add(
+      (store as Awaited<ReturnType<typeof loadBlockout>>).group,
+      buildAoDecals(shelvesFile, layout.hall),
+    );
     lights(scene, layout);
     addSceneNote('blockout (temporary, no lightmaps)');
   }
@@ -219,7 +236,8 @@ export async function loadStoreWorld(ctx: StoreWorldContext): Promise<void> {
   loadMark('products-done');
   addSceneNote('products');
   if (!baked) {
-    for (const l of scene.getObjectsByProperty('isDirectionalLight', true) as DirectionalLight[]) if (l.castShadow) l.shadow.needsUpdate = true;
+    for (const l of scene.getObjectsByProperty('isDirectionalLight', true) as DirectionalLight[])
+      if (l.castShadow) l.shadow.needsUpdate = true;
     // environment from the store itself (replaces the grey-box stand-in)
     try {
       scene.environment = await captureStoreEnvironment(renderer, scene, new Vector3(0, 1.7, 0));
@@ -232,6 +250,7 @@ export async function loadStoreWorld(ctx: StoreWorldContext): Promise<void> {
   }
   if (new URLSearchParams(location.search).has('debug'))
     (window as unknown as { __havas?: unknown }).__havas = { scene, renderer, camera };
+  attachFpCart(scene, camera);
   setLoadProgress(1, 'ready');
   document.documentElement.dataset.storeReady = '1';
   // §15: enterable first; then the rest in the background, one download at a time so it does not
@@ -246,7 +265,9 @@ export async function loadStoreWorld(ctx: StoreWorldContext): Promise<void> {
       } catch (e) {
         console.warn('store detail failed', e);
       }
-      const env = await loadStoreEnvironment(renderer, manifest).catch((e: unknown) => (console.warn('store HDR failed', e), null));
+      const env = await loadStoreEnvironment(renderer, manifest).catch(
+        (e: unknown) => (console.warn('store HDR failed', e), null),
+      );
       if (env) {
         scene.environment = env;
         scene.environmentIntensity = 1;

@@ -55,7 +55,8 @@ export interface ProduceShape {
 // ------------------------------------------------------------------------------------------------
 // helpers
 
-const toLin = (c: number): number => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+const toLin = (c: number): number =>
+  c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 const srgb = (h: string): V3 => {
   const s = h.replace('#', '');
   const f = (i: number): number => toLin(parseInt(s.slice(i, i + 2), 16) / 255);
@@ -67,7 +68,11 @@ const natural = (c: V3): V3 => {
   const y = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   return [y + (c[0] - y) * SAT, y + (c[1] - y) * SAT, y + (c[2] - y) * SAT];
 };
-const lerp3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const lerp3 = (a: V3, b: V3, t: number): V3 => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+  a[2] + (b[2] - a[2]) * t,
+];
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 const sm = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
@@ -157,7 +162,11 @@ function blob(out: ProduceMesh, s: V3, b: BlobSpec, offset: V3 = [0, 0, 0]): voi
 }
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const cross = (a: V3, b: V3): V3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
 const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const norm = (a: V3): V3 => {
   const l = Math.hypot(a[0], a[1], a[2]) || 1;
@@ -165,7 +174,13 @@ const norm = (a: V3): V3 => {
 };
 
 /** Tube along a polyline (stems, root tails), open at the start (buried), capped at the end. */
-function tube(out: ProduceMesh, pts: V3[], radii: number[], segs: number, col: (k: number) => RGBA): void {
+function tube(
+  out: ProduceMesh,
+  pts: V3[],
+  radii: number[],
+  segs: number,
+  col: (k: number) => RGBA,
+): void {
   const base = out.pos.length / 3;
   const n = pts.length;
   for (let i = 0; i < n; i++) {
@@ -187,13 +202,25 @@ function tube(out: ProduceMesh, pts: V3[], radii: number[], segs: number, col: (
   }
   const last = pts[n - 1]!;
   const dl = norm(sub(last, pts[n - 2]!));
-  out.pos.push(last[0] + dl[0] * radii[n - 1]! * 0.4, last[1] + dl[1] * radii[n - 1]! * 0.4, last[2] + dl[2] * radii[n - 1]! * 0.4);
+  out.pos.push(
+    last[0] + dl[0] * radii[n - 1]! * 0.4,
+    last[1] + dl[1] * radii[n - 1]! * 0.4,
+    last[2] + dl[2] * radii[n - 1]! * 0.4,
+  );
   out.col.push(...col(1));
   const tip = out.pos.length / 3 - 1;
   const at = (i: number, j: number): number => base + i * segs + (j % segs);
   // winding: outward normals (ring j runs u -> v = d x u around the axis d)
   for (let i = 0; i < n - 1; i++)
-    for (let j = 0; j < segs; j++) out.idx.push(at(i, j), at(i + 1, j + 1), at(i + 1, j), at(i, j), at(i, j + 1), at(i + 1, j + 1));
+    for (let j = 0; j < segs; j++)
+      out.idx.push(
+        at(i, j),
+        at(i + 1, j + 1),
+        at(i + 1, j),
+        at(i, j),
+        at(i, j + 1),
+        at(i + 1, j + 1),
+      );
   for (let j = 0; j < segs; j++) out.idx.push(at(n - 1, j), at(n - 1, j + 1), tip);
 }
 
@@ -212,7 +239,9 @@ function sheet(
 ): void {
   const e = 1e-3;
   const p0 = P(0.5, 0.5);
-  const nrm = norm(cross(sub(P(0.5 + e, 0.5), P(0.5 - e, 0.5)), sub(P(0.5, 0.5 + e), P(0.5, 0.5 - e))));
+  const nrm = norm(
+    cross(sub(P(0.5 + e, 0.5), P(0.5 - e, 0.5)), sub(P(0.5, 0.5 + e), P(0.5, 0.5 - e))),
+  );
   const flip = dot(nrm, sub(p0, centre)) < 0;
   for (const back of [false, true]) {
     const base = out.pos.length / 3;
@@ -246,20 +275,38 @@ function sheet(
 }
 
 const empty = (): ProduceMesh => ({ pos: [], col: [], idx: [] });
-const RES = (lod: ProduceLod, hi: [number, number], lo: [number, number]): { rings: number; segs: number } =>
-  lod === 2 ? { rings: Math.max(4, lo[0] - 2), segs: Math.max(6, lo[1] - 3) } : lod ? { rings: lo[0], segs: lo[1] } : { rings: hi[0], segs: hi[1] };
+const RES = (
+  lod: ProduceLod,
+  hi: [number, number],
+  lo: [number, number],
+): { rings: number; segs: number } =>
+  lod === 2
+    ? { rings: Math.max(4, lo[0] - 2), segs: Math.max(6, lo[1] - 3) }
+    : lod
+      ? { rings: lo[0], segs: lo[1] }
+      : { rings: hi[0], segs: hi[1] };
 const HI: [number, number] = [10, 14];
 const LO: [number, number] = [6, 8];
 
 /** Sphere heights with stem/blossom-end cavities pulled in at the poles. */
-const dimpled = (dTop: number, dBot: number) => (t: number): number => {
-  const y = (1 - Math.cos(Math.PI * t)) / 2;
-  return y - dTop * sm((t - 0.8) / 0.2) + dBot * sm((0.2 - t) / 0.2);
-};
+const dimpled =
+  (dTop: number, dBot: number) =>
+  (t: number): number => {
+    const y = (1 - Math.cos(Math.PI * t)) / 2;
+    return y - dTop * sm((t - 0.8) / 0.2) + dBot * sm((0.2 - t) / 0.2);
+  };
 
 function round(
   colorFn: BlobSpec['color'],
-  o: { r?: (t: number) => number; y?: (t: number) => number; bump?: BlobSpec['bump']; na?: number; ns?: number; hi?: [number, number]; lo?: [number, number] } = {},
+  o: {
+    r?: (t: number) => number;
+    y?: (t: number) => number;
+    bump?: BlobSpec['bump'];
+    na?: number;
+    ns?: number;
+    hi?: [number, number];
+    lo?: [number, number];
+  } = {},
 ) {
   return (s: V3, lod: ProduceLod): ProduceMesh => {
     const m = empty();
@@ -278,7 +325,11 @@ function round(
 
 /** Adds parts (stems, calyx, leaves) to a body built by `round`, on LOD0 only (or both with `always`). */
 const withParts =
-  (body: (s: V3, lod: ProduceLod) => ProduceMesh, parts: (m: ProduceMesh, s: V3, lod: ProduceLod) => void, always = false) =>
+  (
+    body: (s: V3, lod: ProduceLod) => ProduceMesh,
+    parts: (m: ProduceMesh, s: V3, lod: ProduceLod) => void,
+    always = false,
+  ) =>
   (s: V3, lod: ProduceLod): ProduceMesh => {
     const m = body(s, lod);
     if (!lod || always) parts(m, s, lod);
@@ -286,12 +337,23 @@ const withParts =
   };
 
 const C = (h: string, a = 1): RGBA => [...natural(srgb(h)), a];
-const mixC = (a: string, b: string, t: number, ao = 1): RGBA => [...natural(lerp3(srgb(a), srgb(b), clamp01(t))), ao];
+const mixC = (a: string, b: string, t: number, ao = 1): RGBA => [
+  ...natural(lerp3(srgb(a), srgb(b), clamp01(t))),
+  ao,
+];
 /** Cavity darkening near the poles. */
 const poleAO = (t: number, k = 0.1): number => 0.72 + 0.28 * clamp01(Math.min(t, 1 - t) / k);
 
 /** Stem standing in the top cavity at height `y0` (fraction of H), leaning and slightly curved. */
-function stem(m: ProduceMesh, s: V3, y0: number, len: number, r: number, hex: string, lean = 0.25): void {
+function stem(
+  m: ProduceMesh,
+  s: V3,
+  y0: number,
+  len: number,
+  r: number,
+  hex: string,
+  lean = 0.25,
+): void {
   const H = s[1];
   const pts: V3[] = [
     [0, H * y0 - r, 0],
@@ -302,7 +364,19 @@ function stem(m: ProduceMesh, s: V3, y0: number, len: number, r: number, hex: st
 }
 
 /** Star of `n` sepals on top of a round fruit (tomato, eggplant, pomegranate crown). */
-function calyx(m: ProduceMesh, s: V3, o: { n: number; reach: number; width: number; top: number; droop: number; hex: string; hex2: string }): void {
+function calyx(
+  m: ProduceMesh,
+  s: V3,
+  o: {
+    n: number;
+    reach: number;
+    width: number;
+    top: number;
+    droop: number;
+    hex: string;
+    hex2: string;
+  },
+): void {
   const [W, H, D] = s;
   const centre: V3 = [0, H * 0.4, 0];
   for (let k = 0; k < o.n; k++) {
@@ -320,7 +394,8 @@ function calyx(m: ProduceMesh, s: V3, o: { n: number; reach: number; width: numb
         const x = Math.sin(phi) * Math.cos(az) * (W / 2) * lift;
         const z = Math.sin(phi) * Math.sin(az) * (D / 2) * lift;
         // on the (lifted) sphere, pulled down into the stem cavity near the centre
-        const y = H / 2 + Math.cos(phi) * (H / 2) * lift - H * (1 - o.top) * (1 - sm(v * 1.6)) + 0.0015;
+        const y =
+          H / 2 + Math.cos(phi) * (H / 2) * lift - H * (1 - o.top) * (1 - sm(v * 1.6)) + 0.0015;
         return [x, y, z];
       },
       (_u, v, back) => mixC(o.hex, o.hex2, v * 0.6 + (back ? 0.2 : 0), back ? 0.7 : 0.9),
@@ -375,12 +450,21 @@ export const PRODUCE: Record<string, ProduceShape> = {
         },
         {
           y: dimpled(0.08, 0.02),
-          bump: (th, t) => 1 + 0.04 * Math.cos(th * 5 + 0.3) * Math.sin(Math.PI * t) * (0.6 + 0.4 * t),
+          bump: (th, t) =>
+            1 + 0.04 * Math.cos(th * 5 + 0.3) * Math.sin(Math.PI * t) * (0.6 + 0.4 * t),
           na: 0.03,
         },
       ),
       (m, s) => {
-        calyx(m, s, { n: 5, reach: 0.62, width: 0.22, top: 0.94, droop: 0.6, hex: '#4e6a2a', hex2: '#6e8a3a' });
+        calyx(m, s, {
+          n: 5,
+          reach: 0.62,
+          width: 0.22,
+          top: 0.94,
+          droop: 0.6,
+          hex: '#4e6a2a',
+          hex2: '#6e8a3a',
+        });
         stem(m, s, 0.94, s[1] * 0.12, 0.0022, '#4e6a2a', 0.15);
       },
     ),
@@ -430,7 +514,11 @@ export const PRODUCE: Record<string, ProduceShape> = {
         if (t < 0.05 || t > 0.95) return mixC('#c4a018', '#8a8a2a', 0.3, 0.92);
         return c;
       },
-      { r: (t) => Math.pow(Math.sin(Math.PI * t), 0.75) * (t < 0.08 || t > 0.92 ? 0.55 : 1), na: 0.03, ns: 6 },
+      {
+        r: (t) => Math.pow(Math.sin(Math.PI * t), 0.75) * (t < 0.08 || t > 0.92 ? 0.55 : 1),
+        na: 0.03,
+        ns: 6,
+      },
     ),
   },
   pear: {
@@ -445,7 +533,10 @@ export const PRODUCE: Record<string, ProduceShape> = {
           return t > 0.95 ? C('#4a3a24', 0.7) : c;
         },
         {
-          r: (t) => (t < 0.55 ? Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.05)) : 0.55 + 0.45 * Math.cos((t - 0.55) * 3.2)) * (t > 0.97 ? 0.3 : 1),
+          r: (t) =>
+            (t < 0.55
+              ? Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.05))
+              : 0.55 + 0.45 * Math.cos((t - 0.55) * 3.2)) * (t > 0.97 ? 0.3 : 1),
           y: (t) => t,
         },
       ),
@@ -465,8 +556,12 @@ export const PRODUCE: Record<string, ProduceShape> = {
         return c;
       },
       {
-        r: (t) => (t > 0.86 ? 0.38 * (1 + 0.25 * sm((t - 0.9) / 0.1)) : Math.sin((Math.PI * Math.min(t, 0.86)) / 0.95)),
-        bump: (th, t) => 1 + 0.03 * Math.cos(th * 5) + (t > 0.9 ? 0.2 * Math.max(0, Math.cos(th * 6)) : 0),
+        r: (t) =>
+          t > 0.86
+            ? 0.38 * (1 + 0.25 * sm((t - 0.9) / 0.1))
+            : Math.sin((Math.PI * Math.min(t, 0.86)) / 0.95),
+        bump: (th, t) =>
+          1 + 0.03 * Math.cos(th * 5) + (t > 0.9 ? 0.2 * Math.max(0, Math.cos(th * 6)) : 0),
         y: (t) => t,
       },
     ),
@@ -485,11 +580,25 @@ export const PRODUCE: Record<string, ProduceShape> = {
           c[3] = poleAO(t, 0.1);
           return c;
         },
-        { r: (t) => Math.pow(Math.sin(Math.PI * t), t > 0.5 ? 1.6 : 0.8) * (t > 0.92 ? 0.35 : 1), y: (t) => t, na: 0.06, ns: 2.4 },
+        {
+          r: (t) => Math.pow(Math.sin(Math.PI * t), t > 0.5 ? 1.6 : 0.8) * (t > 0.92 ? 0.35 : 1),
+          y: (t) => t,
+          na: 0.06,
+          ns: 2.4,
+        },
       ),
       (m, s) => {
         // dry root tuft at the base
-        tube(m, [[0, s[1] * 0.04, 0], [0.002, -0.002, 0.001]], [s[0] * 0.08, s[0] * 0.05], 5, () => C('#7a6040', 0.7));
+        tube(
+          m,
+          [
+            [0, s[1] * 0.04, 0],
+            [0.002, -0.002, 0.001],
+          ],
+          [s[0] * 0.08, s[0] * 0.05],
+          5,
+          () => C('#7a6040', 0.7),
+        );
       },
     ),
   },
@@ -542,8 +651,27 @@ export const PRODUCE: Record<string, ProduceShape> = {
         { r: (t) => Math.sin(Math.PI * t) * (t < 0.15 ? 0.6 + t * 2.6 : 1), na: 0.08 },
       ),
       (m, s) => {
-        tube(m, [[0, s[1] * 0.06, 0], [0.003, -s[1] * 0.12, 0.002], [0.008, -s[1] * 0.3, 0.004]], [s[0] * 0.07, s[0] * 0.03, s[0] * 0.008], 4, () => C('#5a2a28', 0.8));
-        tube(m, [[0, s[1] * 0.95, 0], [0.002, s[1] * 1.04, 0]], [s[0] * 0.1, s[0] * 0.08], 6, () => C('#5a3a30', 0.75));
+        tube(
+          m,
+          [
+            [0, s[1] * 0.06, 0],
+            [0.003, -s[1] * 0.12, 0.002],
+            [0.008, -s[1] * 0.3, 0.004],
+          ],
+          [s[0] * 0.07, s[0] * 0.03, s[0] * 0.008],
+          4,
+          () => C('#5a2a28', 0.8),
+        );
+        tube(
+          m,
+          [
+            [0, s[1] * 0.95, 0],
+            [0.002, s[1] * 1.04, 0],
+          ],
+          [s[0] * 0.1, s[0] * 0.08],
+          6,
+          () => C('#5a3a30', 0.75),
+        );
       },
     ),
   },
@@ -553,10 +681,27 @@ export const PRODUCE: Record<string, ProduceShape> = {
     skin: { bump: 0.08, freq: 300, warp: 0.0015, speck: 0.1, mottle: 0.1 },
     tints: ['#ffffff', '#f8e8ea'],
     build: withParts(
-      round((_th, t, n) => (t < 0.16 ? mixC('#d8cfc8', '#9a2232', sm(t / 0.16), 0.9) : mixC('#93202e', '#ab3442', 0.5 + n, t > 0.93 ? 0.8 : 1)), {
-        r: (t) => Math.sin(Math.PI * t) * (t < 0.25 ? 0.4 + t * 2.4 : 1),
-      }),
-      (m, s) => tube(m, [[0, s[1] * 0.03, 0], [0.002, -s[1] * 0.2, 0.001], [0.006, -s[1] * 0.45, 0.003]], [s[0] * 0.05, s[0] * 0.02, s[0] * 0.006], 4, () => C('#d8cfc4', 0.85)),
+      round(
+        (_th, t, n) =>
+          t < 0.16
+            ? mixC('#d8cfc8', '#9a2232', sm(t / 0.16), 0.9)
+            : mixC('#93202e', '#ab3442', 0.5 + n, t > 0.93 ? 0.8 : 1),
+        {
+          r: (t) => Math.sin(Math.PI * t) * (t < 0.25 ? 0.4 + t * 2.4 : 1),
+        },
+      ),
+      (m, s) =>
+        tube(
+          m,
+          [
+            [0, s[1] * 0.03, 0],
+            [0.002, -s[1] * 0.2, 0.001],
+            [0.006, -s[1] * 0.45, 0.003],
+          ],
+          [s[0] * 0.05, s[0] * 0.02, s[0] * 0.006],
+          4,
+          () => C('#d8cfc4', 0.85),
+        ),
     ),
   },
   pepper: {
@@ -574,14 +719,26 @@ export const PRODUCE: Record<string, ProduceShape> = {
           return c;
         },
         {
-          r: (t) => Math.pow(Math.sin(Math.PI * Math.min(1, t * 0.92 + 0.04)), 0.6) * (t > 0.9 ? 0.6 : 1),
+          r: (t) =>
+            Math.pow(Math.sin(Math.PI * Math.min(1, t * 0.92 + 0.04)), 0.6) * (t > 0.9 ? 0.6 : 1),
           bump: (th) => 1 + 0.09 * Math.cos(th * 4),
           y: (t) => t,
         },
       ),
       (m, s) => {
         const H = s[1];
-        tube(m, [[0, H * 0.9, 0], [0, H * 1.0, 0], [0.004, H * 1.08, 0.002], [0.009, H * 1.13, 0.003]], [0.007, 0.0055, 0.0045, 0.004], 6, (k) => mixC('#4e6a2a', '#7a8a4a', k, 0.85));
+        tube(
+          m,
+          [
+            [0, H * 0.9, 0],
+            [0, H * 1.0, 0],
+            [0.004, H * 1.08, 0.002],
+            [0.009, H * 1.13, 0.003],
+          ],
+          [0.007, 0.0055, 0.0045, 0.004],
+          6,
+          (k) => mixC('#4e6a2a', '#7a8a4a', k, 0.85),
+        );
       },
     ),
   },
@@ -626,19 +783,40 @@ export const PRODUCE: Record<string, ProduceShape> = {
             const edge = top + 0.06 * Math.sin(u * Math.PI * 5 + k);
             const t = 0.06 + v * edge;
             const flare =
-              (outer ? 1.03 : 1.0) + peel * Math.pow(v, 2.5) * (0.6 + 0.4 * Math.sin(u * 9 + k)) + 0.035 * Math.sin(u * Math.PI);
+              (outer ? 1.03 : 1.0) +
+              peel * Math.pow(v, 2.5) * (0.6 + 0.4 * Math.sin(u * 9 + k)) +
+              0.035 * Math.sin(u * Math.PI);
             const r = Math.sin(Math.PI * t) * flare;
-            return [Math.cos(th) * r * (W / 2), ((1 - Math.cos(Math.PI * t)) / 2) * H, Math.sin(th) * r * (D / 2)];
+            return [
+              Math.cos(th) * r * (W / 2),
+              ((1 - Math.cos(Math.PI * t)) / 2) * H,
+              Math.sin(th) * r * (D / 2),
+            ];
           },
           (u, v, back) => {
             const vein = Math.pow(Math.abs(Math.cos((u - 0.5) * 3.1)), 40);
             // outer leaves are darker and greener; the edges dry to a paler, slightly brown rim
             const rim = sm((v - 0.82) / 0.18) * (outer ? 0.6 : 0.3);
             const c = outer
-              ? mixC('#5f7a3e', '#9cb278', v * 0.4 + vein * 0.5 + (back ? 0.3 : 0), back ? 0.7 : 0.92)
-              : mixC('#7f9858', '#b7c88e', v * 0.5 + vein * 0.5 + (back ? 0.25 : 0), back ? 0.75 : 0.95);
+              ? mixC(
+                  '#5f7a3e',
+                  '#9cb278',
+                  v * 0.4 + vein * 0.5 + (back ? 0.3 : 0),
+                  back ? 0.7 : 0.92,
+                )
+              : mixC(
+                  '#7f9858',
+                  '#b7c88e',
+                  v * 0.5 + vein * 0.5 + (back ? 0.25 : 0),
+                  back ? 0.75 : 0.95,
+                );
             const dry = C('#b4ae7c', c[3]!);
-            return [c[0] + (dry[0] - c[0]) * rim, c[1] + (dry[1] - c[1]) * rim, c[2] + (dry[2] - c[2]) * rim, c[3]!];
+            return [
+              c[0] + (dry[0] - c[0]) * rim,
+              c[1] + (dry[1] - c[1]) * rim,
+              c[2] + (dry[2] - c[2]) * rim,
+              c[3]!,
+            ];
           },
           [0, H * 0.5, 0],
           0.0012,
@@ -660,9 +838,23 @@ export const PRODUCE: Record<string, ProduceShape> = {
           const ring = 0.5 + 0.5 * Math.sin(t * 90 + n * 4);
           return mixC('#b8561a', '#cc6e28', 0.5 + n * 0.5, 0.86 + 0.14 * ring);
         },
-        { r: (t) => (t < 0.9 ? Math.pow(t / 0.9, 0.7) : 1 - (t - 0.9) * 4), y: (t) => t, hi: [12, 10] },
+        {
+          r: (t) => (t < 0.9 ? Math.pow(t / 0.9, 0.7) : 1 - (t - 0.9) * 4),
+          y: (t) => t,
+          hi: [12, 10],
+        },
       ),
-      (m, s) => tube(m, [[0, s[1] * 0.99, 0], [0, s[1] * 1.03, 0]], [s[0] * 0.18, s[0] * 0.15], 5, () => C('#55702e', 0.8)),
+      (m, s) =>
+        tube(
+          m,
+          [
+            [0, s[1] * 0.99, 0],
+            [0, s[1] * 1.03, 0],
+          ],
+          [s[0] * 0.18, s[0] * 0.15],
+          5,
+          () => C('#55702e', 0.8),
+        ),
     ),
   },
   cucumber: {
@@ -674,9 +866,20 @@ export const PRODUCE: Record<string, ProduceShape> = {
     build: round(
       (th, t, n) => {
         const stripe = 0.5 + 0.5 * Math.cos(th * 6 + n);
-        return mixC('#2c4a1e', '#58763a', stripe * 0.35 + n * 0.25 + (t < 0.2 ? 0.2 : 0), poleAO(t, 0.05));
+        return mixC(
+          '#2c4a1e',
+          '#58763a',
+          stripe * 0.35 + n * 0.25 + (t < 0.2 ? 0.2 : 0),
+          poleAO(t, 0.05),
+        );
       },
-      { r: (t) => Math.pow(Math.sin(Math.PI * t), 0.35), y: (t) => t, na: 0.06, ns: 6, hi: [14, 10] },
+      {
+        r: (t) => Math.pow(Math.sin(Math.PI * t), 0.35),
+        y: (t) => t,
+        na: 0.06,
+        ns: 6,
+        hi: [14, 10],
+      },
     ),
   },
   eggplant: {
@@ -691,9 +894,27 @@ export const PRODUCE: Record<string, ProduceShape> = {
           if (t > 0.86) return mixC('#3e5a2a', '#5a7a3a', n + 0.5, 0.8);
           return mixC('#26162a', '#3a2240', 0.5 + n * 0.5, poleAO(t, 0.06));
         },
-        { r: (t) => (t < 0.86 ? Math.pow(Math.sin(Math.PI * (t * 0.5)), 0.7) * (1 - t * 0.35) : 0.35 - (t - 0.86) * 1.2), y: (t) => t, hi: [13, 12] },
+        {
+          r: (t) =>
+            t < 0.86
+              ? Math.pow(Math.sin(Math.PI * (t * 0.5)), 0.7) * (1 - t * 0.35)
+              : 0.35 - (t - 0.86) * 1.2,
+          y: (t) => t,
+          hi: [13, 12],
+        },
       ),
-      (m, s) => tube(m, [[0, s[1] * 0.96, 0], [0, s[1] * 1.04, 0], [0.003, s[1] * 1.1, 0.002]], [s[0] * 0.12, s[0] * 0.09, s[0] * 0.08], 5, (k) => mixC('#4a6430', '#6a7a40', k, 0.8)),
+      (m, s) =>
+        tube(
+          m,
+          [
+            [0, s[1] * 0.96, 0],
+            [0, s[1] * 1.04, 0],
+            [0.003, s[1] * 1.1, 0.002],
+          ],
+          [s[0] * 0.12, s[0] * 0.09, s[0] * 0.08],
+          5,
+          (k) => mixC('#4a6430', '#6a7a40', k, 0.8),
+        ),
     ),
   },
   banana: {
@@ -712,7 +933,10 @@ export const PRODUCE: Record<string, ProduceShape> = {
         blob(fm, [s[1] * 0.42, len, s[1] * 0.42], {
           ...RES(lod, [10, 6], [5, 5]),
           // ridged finger, narrowing at the stalk end into a pedicel that runs into the crown
-          r: (t) => Math.pow(Math.sin(Math.PI * Math.min(t, 0.9)), 0.4) * (1 - 0.62 * sm((t - 0.78) / 0.14)) * (t > 0.97 ? Math.sqrt(Math.max(0, (1 - t) / 0.03)) : 1),
+          r: (t) =>
+            Math.pow(Math.sin(Math.PI * Math.min(t, 0.9)), 0.4) *
+            (1 - 0.62 * sm((t - 0.78) / 0.14)) *
+            (t > 0.97 ? Math.sqrt(Math.max(0, (1 - t) / 0.03)) : 1),
           y: (t) => t,
           bump: (th) => 1 + 0.11 * Math.cos(th * 5),
           // blossom end: a dry black nub with a bruised brown ring; pedicel: green going brown at the crown;
@@ -724,7 +948,12 @@ export const PRODUCE: Record<string, ProduceShape> = {
             if (t > 0.8) return mixC('#9a9a3a', '#5e5226', sm((t - 0.8) / 0.2), 0.85);
             const body = mixC('#e0a804', '#d6b414', 0.5 + n, 0.9 + 0.1 * Math.sin(th * 5));
             const g = mixC('#b8b030', '#d0aa18', 1 - ridge * 0.5);
-            return [body[0] * (1 - ridge * 0.2) + g[0] * ridge * 0.2, body[1] * (1 - ridge * 0.2) + g[1] * ridge * 0.2, body[2] * (1 - ridge * 0.2) + g[2] * ridge * 0.2, body[3]!];
+            return [
+              body[0] * (1 - ridge * 0.2) + g[0] * ridge * 0.2,
+              body[1] * (1 - ridge * 0.2) + g[1] * ridge * 0.2,
+              body[2] * (1 - ridge * 0.2) + g[2] * ridge * 0.2,
+              body[3]!,
+            ];
           },
           seed: f + 3,
         });
@@ -792,16 +1021,27 @@ export const PRODUCE: Record<string, ProduceShape> = {
       let k = 0;
       for (let ly = 0; ly < layers; ly++) {
         const t = ly / (layers - 1);
-        const rad = (s[0] / 2 - br) * Math.sin(Math.PI * (0.18 + t * 0.62)) * (t > 0.6 ? 1 : 0.6 + t * 0.7);
+        const rad =
+          (s[0] / 2 - br) * Math.sin(Math.PI * (0.18 + t * 0.62)) * (t > 0.6 ? 1 : 0.6 + t * 0.7);
         const n = Math.max(1, Math.round((rad * Math.PI * 2) / (br * 1.9)));
         for (let j = 0; j < n; j++) {
           const a = (j / n) * Math.PI * 2 + ly * 0.7;
           const v0 = m.pos.length;
-          const o: V3 = [Math.cos(a) * rad, br * 0.2 + t * (s[1] - br * 2.4), Math.sin(a) * rad * (s[2] / s[0])];
+          const o: V3 = [
+            Math.cos(a) * rad,
+            br * 0.2 + t * (s[1] - br * 2.4),
+            Math.sin(a) * rad * (s[2] / s[0]),
+          ];
           blob(
             m,
             [br * 2, br * 2.2, br * 2],
-            { rings, segs, r: (q) => Math.sin(Math.PI * q), color: (_th, q) => mixC('#8a9e38', '#a6b444', hash3(k, j, ly, 5), 0.75 + 0.25 * q), seed: k++ },
+            {
+              rings,
+              segs,
+              r: (q) => Math.sin(Math.PI * q),
+              color: (_th, q) => mixC('#8a9e38', '#a6b444', hash3(k, j, ly, 5), 0.75 + 0.25 * q),
+              seed: k++,
+            },
             o,
           );
           // ellipsoid normals: a 20-40 triangle berry then shades as a smooth sphere (faceted
@@ -834,8 +1074,19 @@ export const PRODUCE: Record<string, ProduceShape> = {
         const off = nst > 1 ? s[0] * 0.13 * Math.sqrt((i + 0.5) / nst) : 0;
         blob(
           m,
-          [nst > 1 ? s[0] * 0.1 : s[0] * 0.4, s[1] * (0.55 + 0.06 * hash3(i, 4, 1, 9)), nst > 1 ? s[0] * 0.1 : s[2] * 0.4],
-          { rings: lod ? 2 : 3, segs: nst > 1 ? 4 : 5, r: () => 1, y: (t) => t, color: (_th, t) => mixC('#7c9c4c', '#587a34', t, 0.85), seed: i },
+          [
+            nst > 1 ? s[0] * 0.1 : s[0] * 0.4,
+            s[1] * (0.55 + 0.06 * hash3(i, 4, 1, 9)),
+            nst > 1 ? s[0] * 0.1 : s[2] * 0.4,
+          ],
+          {
+            rings: lod ? 2 : 3,
+            segs: nst > 1 ? 4 : 5,
+            r: () => 1,
+            y: (t) => t,
+            color: (_th, t) => mixC('#7c9c4c', '#587a34', t, 0.85),
+            seed: i,
+          },
           [Math.cos(a) * off, 0, Math.sin(a) * off * (s[2] / s[0])],
         );
       }
@@ -853,7 +1104,8 @@ export const PRODUCE: Record<string, ProduceShape> = {
             segs: lod ? 5 : 7,
             r: (q) => Math.sin(Math.PI * q),
             bump: (th, q) => 1 + 0.32 * Math.abs(Math.sin(th * 5 + q * 7 + i)),
-            color: (_th, _q, n) => mixC('#2a481a', '#4c7232', 0.5 + n, 0.62 + 0.38 * clamp01(n + 0.5)),
+            color: (_th, _q, n) =>
+              mixC('#2a481a', '#4c7232', 0.5 + n, 0.62 + 0.38 * clamp01(n + 0.5)),
             noiseAmp: 0.35,
             noiseScale: 5,
             seed: i + 11,

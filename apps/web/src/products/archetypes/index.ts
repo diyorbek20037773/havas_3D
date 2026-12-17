@@ -80,7 +80,13 @@ function plainBox(m: MeshData, w: number, h: number, d: number, net: Net, region
   roundedBox(m, w, h, d, { radius: 0.0005, seg: 1, net, region });
 }
 
-function netBox(id: string, radius: number, seg: number, mat: ArchetypeMaterial, extra?: (m: MeshData, s: V3, lod: LOD) => void): Archetype {
+function netBox(
+  id: string,
+  radius: number,
+  seg: number,
+  mat: ArchetypeMaterial,
+  extra?: (m: MeshData, s: V3, lod: LOD) => void,
+): Archetype {
   return {
     id,
     mat,
@@ -92,13 +98,27 @@ function netBox(id: string, radius: number, seg: number, mat: ArchetypeMaterial,
       extra?.(m, s, lod);
       return m;
     },
-    label: (s) => ({ w: 2 * s[0] + 2 * s[2], h: s[1] + 2 * s[2], faces: boxNet(s[0], s[1], s[2]), kind: 'box' }),
+    label: (s) => ({
+      w: 2 * s[0] + 2 * s[2],
+      h: s[1] + 2 * s[2],
+      faces: boxNet(s[0], s[1], s[2]),
+      kind: 'box',
+    }),
     silhouette: rectSil,
   };
 }
 
 /** Screw cap / spout on top of a brick carton (front-left like Tetra caps). */
-function cap(m: MeshData, x: number, y: number, z: number, r: number, h: number, lod: LOD, region: number = REGION.CAP): void {
+function cap(
+  m: MeshData,
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+  h: number,
+  lod: LOD,
+  region: number = REGION.CAP,
+): void {
   const prof: ProfilePt[] = [
     { r: 0, y: 0, region },
     { r, y: 0, region, crease: true },
@@ -147,7 +167,12 @@ function latheArch(spec: LatheSpec): Archetype {
       const b = (s[0] / 2) * sz;
       // ellipse perimeter (Ramanujan)
       const per = Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)));
-      return { w: per, h: y1 - y0, faces: { front: [0.3, 0, 0.7, 1], back: [0.8, 0, 1, 1], left: [0, 0, 0.2, 1] }, kind: 'wrap' };
+      return {
+        w: per,
+        h: y1 - y0,
+        faces: { front: [0.3, 0, 0.7, 1], back: [0.8, 0, 1, 1], left: [0, 0, 0.2, 1] },
+        kind: 'wrap',
+      };
     },
     silhouette: (s) => latheSil(spec.profile(s, 1)),
   };
@@ -164,7 +189,13 @@ const bottlePet = latheArch({
   id: 'bottle_pet',
   clear: true,
   segments: [20, 8],
-  mat: { label: M(0.28), body: M(0.3), cap: M(0.38), metal: M(0.3, 1), clear: { opacity: 0.18, rough: 0.04 } },
+  mat: {
+    label: M(0.28),
+    body: M(0.3),
+    cap: M(0.38),
+    metal: M(0.3, 1),
+    clear: { opacity: 0.18, rough: 0.04 },
+  },
   band: (s) => [s[1] * 0.34, s[1] * 0.58],
   profile(s, lod) {
     const R = s[0] / 2;
@@ -175,7 +206,12 @@ const bottlePet = latheArch({
       { r: R * 0.55, y: 0, region: T },
       ...arc(R - 0.006, 0.008, 0.006, -Math.PI / 2, 0, st, T),
       { r: R, y: H * 0.12, region: T },
-      ...(lod ? [] : [{ r: R * 0.95, y: H * 0.16, region: T }, { r: R, y: H * 0.2, region: T }]),
+      ...(lod
+        ? []
+        : [
+            { r: R * 0.95, y: H * 0.16, region: T },
+            { r: R, y: H * 0.2, region: T },
+          ]),
       { r: R, y: H * 0.34, region: T, crease: true },
       { r: R * 1.004, y: H * 0.34, region: L },
       { r: R * 1.004, y: H * 0.58, region: L, crease: true },
@@ -201,7 +237,13 @@ const bottleGlass = latheArch({
   id: 'bottle_glass',
   clear: true,
   segments: [20, 8],
-  mat: { label: M(0.42), body: M(0.1), cap: M(0.32, 0.9), metal: M(0.25, 1), clear: { opacity: 0.42, rough: 0.03 } },
+  mat: {
+    label: M(0.42),
+    body: M(0.1),
+    cap: M(0.32, 0.9),
+    metal: M(0.25, 1),
+    clear: { opacity: 0.42, rough: 0.03 },
+  },
   band: (s) => [s[1] * 0.18, s[1] * 0.5],
   profile(s, lod) {
     const R = s[0] / 2;
@@ -259,7 +301,13 @@ const oilBottle = latheArch({
   clear: true,
   sz: 0.78,
   segments: [20, 8],
-  mat: { label: M(0.3), body: M(0.3), cap: M(0.38), metal: M(0.3, 1), clear: { opacity: 0.55, rough: 0.05 } },
+  mat: {
+    label: M(0.3),
+    body: M(0.3),
+    cap: M(0.38),
+    metal: M(0.3, 1),
+    clear: { opacity: 0.55, rough: 0.05 },
+  },
   band: (s) => [s[1] * 0.3, s[1] * 0.56],
   profile(s, lod) {
     const R = s[0] / 2;
@@ -289,7 +337,13 @@ const oilBottle = latheArch({
 const can = latheArch({
   id: 'can',
   segments: [24, 8],
-  mat: { label: M(0.24, 0.65), body: M(0.3, 1), cap: M(0.3, 1), metal: M(0.22, 1), anisotropy: 0.6 },
+  mat: {
+    label: M(0.24, 0.65),
+    body: M(0.3, 1),
+    cap: M(0.3, 1),
+    metal: M(0.22, 1),
+    anisotropy: 0.6,
+  },
   band: (s) => [s[1] * 0.06, s[1] * 0.9],
   profile(s, lod) {
     const R = s[0] / 2;
@@ -403,12 +457,17 @@ const chub: Archetype = {
       { r: R * 0.22, y: 0.0, region: MT },
       { r: R * 0.22, y: 0.012, region: MT, crease: true },
       { r: R * 0.25, y: 0.014, region: B },
-      ...arc(R * 0.78, 0.014 + R * 0.95, R * 0.22, -Math.PI / 2, 0, lod ? 1 : 3, B).map((p) => ({ ...p, r: Math.max(p.r, R * 0.3) })),
+      ...arc(R * 0.78, 0.014 + R * 0.95, R * 0.22, -Math.PI / 2, 0, lod ? 1 : 3, B).map((p) => ({
+        ...p,
+        r: Math.max(p.r, R * 0.3),
+      })),
       { r: R, y: Lh * 0.3, region: B, crease: true },
       { r: R * 1.003, y: Lh * 0.3, region: L },
       { r: R * 1.003, y: Lh * 0.7, region: L, crease: true },
       { r: R, y: Lh * 0.7, region: B },
-      ...arc(R * 0.78, Lh - 0.014 - R * 0.95, R * 0.22, 0, Math.PI / 2, lod ? 1 : 3, B).map((p) => ({ ...p, r: Math.max(p.r, R * 0.3) })),
+      ...arc(R * 0.78, Lh - 0.014 - R * 0.95, R * 0.22, 0, Math.PI / 2, lod ? 1 : 3, B).map(
+        (p) => ({ ...p, r: Math.max(p.r, R * 0.3) }),
+      ),
       { r: R * 0.25, y: Lh - 0.014, region: B, crease: true },
       { r: R * 0.22, y: Lh - 0.012, region: MT },
       { r: R * 0.22, y: Lh, region: MT },
@@ -436,7 +495,12 @@ const chub: Archetype = {
     }
     return m;
   },
-  label: (s) => ({ w: s[0] * 0.4, h: Math.PI * s[1], faces: { front: [0, 0.25, 1, 0.75] }, kind: 'box' }),
+  label: (s) => ({
+    w: s[0] * 0.4,
+    h: Math.PI * s[1],
+    faces: { front: [0, 0.25, 1, 0.75] },
+    kind: 'box',
+  }),
   silhouette: (s) => {
     const r = s[1] / 2;
     const out: [number, number][] = [];
@@ -508,7 +572,11 @@ function pillowMesh(s: V3, lod: LOD, sealFrac: number, puff: number): MeshData {
       const fv = j / nv; // 0 top, 1 bottom
       const y = h - fv * h;
       const inSeal = y > h - seal || y < seal;
-      const ey = inSeal ? 0 : Math.sin(Math.PI * Math.min(1, Math.max(0, (Math.min(y - seal, h - seal - y) / (h * 0.25))) * 0.5));
+      const ey = inSeal
+        ? 0
+        : Math.sin(
+            Math.PI * Math.min(1, Math.max(0, Math.min(y - seal, h - seal - y) / (h * 0.25)) * 0.5),
+          );
       for (let i = 0; i <= nu; i++) {
         const fu = i / nu;
         const xn = fu * 2 - 1;
@@ -544,19 +612,24 @@ function pillowArch(id: string, sealFrac: number, puff: number, mat: ArchetypeMa
     id,
     mat,
     build: (s, lod) => pillowMesh(s, lod, sealFrac, puff),
-    label: (s) => ({ w: 2 * s[0], h: s[1], faces: { front: [0, 0, 0.5, 1], back: [0.5, 0, 1, 1] }, kind: 'pillow' }),
+    label: (s) => ({
+      w: 2 * s[0],
+      h: s[1],
+      faces: { front: [0, 0, 0.5, 1], back: [0.5, 0, 1, 1] },
+      kind: 'pillow',
+    }),
     silhouette: (s) => {
       const seal = Math.min(0.03, s[1] * sealFrac);
       return [
         [-s[0] / 2, 0],
         [s[0] / 2, 0],
         [s[0] / 2, seal],
-        [s[0] / 2 * 0.97, s[1] / 2],
+        [(s[0] / 2) * 0.97, s[1] / 2],
         [s[0] / 2, s[1] - seal],
         [s[0] / 2, s[1]],
         [-s[0] / 2, s[1]],
         [-s[0] / 2, s[1] - seal],
-        [-s[0] / 2 * 0.97, s[1] / 2],
+        [(-s[0] / 2) * 0.97, s[1] / 2],
         [-s[0] / 2, seal],
       ];
     },
@@ -564,7 +637,13 @@ function pillowArch(id: string, sealFrac: number, puff: number, mat: ArchetypeMa
 }
 
 /** Deformed rounded box: puffy faces (rice pouch), folded top (paper flour bag), dome (loaf). */
-function softBox(id: string, radius: number, mat: ArchetypeMaterial, deform: (p: number[], s: V3) => void, flatSeg = 4): Archetype {
+function softBox(
+  id: string,
+  radius: number,
+  mat: ArchetypeMaterial,
+  deform: (p: number[], s: V3) => void,
+  flatSeg = 4,
+): Archetype {
   return {
     id,
     mat,
@@ -581,28 +660,43 @@ function softBox(id: string, radius: number, mat: ArchetypeMaterial, deform: (p:
       if (lod === 0) recomputeNormals(m, 1e-5);
       return m;
     },
-    label: (s) => ({ w: 2 * s[0] + 2 * s[2], h: s[1] + 2 * s[2], faces: boxNet(s[0], s[1], s[2]), kind: 'box' }),
+    label: (s) => ({
+      w: 2 * s[0] + 2 * s[2],
+      h: s[1] + 2 * s[2],
+      faces: boxNet(s[0], s[1], s[2]),
+      kind: 'box',
+    }),
     silhouette: rectSil,
   };
 }
 
-const bagRice = softBox('bag_rice', 0.012, { label: M(0.3), body: M(0.3), cap: M(0.3), metal: M(0.3, 1), grain: 0.5 }, (p, s) => {
-  const [w, h, d] = s;
-  const fx = 1 - Math.pow((2 * p[0]!) / w, 2);
-  const fy = Math.sin(Math.PI * Math.min(1, Math.max(0, p[1]! / h)));
-  p[2]! *= 1 + 0.18 * Math.max(0, fx) * fy;
-  // seal at the top: flatten the last 6% of the height
-  if (p[1]! > h * 0.94) p[2]! *= 0.3;
-  void d;
-});
+const bagRice = softBox(
+  'bag_rice',
+  0.012,
+  { label: M(0.3), body: M(0.3), cap: M(0.3), metal: M(0.3, 1), grain: 0.5 },
+  (p, s) => {
+    const [w, h, d] = s;
+    const fx = 1 - Math.pow((2 * p[0]!) / w, 2);
+    const fy = Math.sin(Math.PI * Math.min(1, Math.max(0, p[1]! / h)));
+    p[2]! *= 1 + 0.18 * Math.max(0, fx) * fy;
+    // seal at the top: flatten the last 6% of the height
+    if (p[1]! > h * 0.94) p[2]! *= 0.3;
+    void d;
+  },
+);
 
-const bagFlour = softBox('bag_flour', 0.006, { label: M(0.82), body: M(0.85), cap: M(0.8), metal: M(0.3, 1), grain: 0.35 }, (p, s) => {
-  const [w, h] = s;
-  const t = (p[1]! - h * 0.86) / (h * 0.14);
-  if (t > 0) p[2]! *= 1 - 0.82 * Math.min(1, t);
-  const fx = 1 - Math.pow((2 * p[0]!) / w, 2);
-  p[2]! *= 1 + 0.06 * Math.max(0, fx) * Math.sin(Math.PI * Math.min(1, p[1]! / h));
-});
+const bagFlour = softBox(
+  'bag_flour',
+  0.006,
+  { label: M(0.82), body: M(0.85), cap: M(0.8), metal: M(0.3, 1), grain: 0.35 },
+  (p, s) => {
+    const [w, h] = s;
+    const t = (p[1]! - h * 0.86) / (h * 0.14);
+    if (t > 0) p[2]! *= 1 - 0.82 * Math.min(1, t);
+    const fx = 1 - Math.pow((2 * p[0]!) / w, 2);
+    p[2]! *= 1 + 0.06 * Math.max(0, fx) * Math.sin(Math.PI * Math.min(1, p[1]! / h));
+  },
+);
 
 /** Bread loaf (baton/bo'lka): domed top with slash marks; crust texture in the atlas net. */
 const loaf = softBox(
@@ -617,7 +711,7 @@ const loaf = softBox(
       p[1]! += h * 0.12 * fx * fz * ((p[1]! - h * 0.45) / (h * 0.55));
       // diagonal slashes
       const k = Math.sin((p[2]! / d) * Math.PI * 9 + (p[0]! / w) * 4);
-      if (k > 0.82 && fx > 0.35) p[1]! -= 0.004 * (k - 0.82) / 0.18;
+      if (k > 0.82 && fx > 0.35) p[1]! -= (0.004 * (k - 0.82)) / 0.18;
     }
     p[0]! *= 1 + 0.06 * Math.max(0, 1 - Math.pow(p[1]! / (h * 0.5) - 1, 2));
   },
@@ -625,16 +719,22 @@ const loaf = softBox(
 );
 
 /** Egg carton (pulp): lid with cup bumps along the length. */
-const eggTray = softBox('egg_tray', 0.012, { label: M(0.9), body: M(0.9), cap: M(0.9), metal: M(0.3, 1), grain: 0.6 }, (p, s) => {
-  const [w, h, d] = s;
-  if (p[1]! > h * 0.75) {
-    const cols = Math.max(2, Math.round(w / 0.05));
-    const rows = Math.max(1, Math.round(d / 0.05));
-    const bx = Math.cos(((p[0]! / w) * cols + 0.5) * Math.PI * 2);
-    const bz = Math.cos(((p[2]! / d) * rows + (rows % 2 ? 0.5 : 0)) * Math.PI * 2);
-    p[1]! += 0.006 * (bx * 0.5 + 0.5) * (bz * 0.5 + 0.5) - 0.003;
-  }
-}, 7);
+const eggTray = softBox(
+  'egg_tray',
+  0.012,
+  { label: M(0.9), body: M(0.9), cap: M(0.9), metal: M(0.3, 1), grain: 0.6 },
+  (p, s) => {
+    const [w, h, d] = s;
+    if (p[1]! > h * 0.75) {
+      const cols = Math.max(2, Math.round(w / 0.05));
+      const rows = Math.max(1, Math.round(d / 0.05));
+      const bx = Math.cos(((p[0]! / w) * cols + 0.5) * Math.PI * 2);
+      const bz = Math.cos(((p[2]! / d) * rows + (rows % 2 ? 0.5 : 0)) * Math.PI * 2);
+      p[1]! += 0.006 * (bx * 0.5 + 0.5) * (bz * 0.5 + 0.5) - 0.003;
+    }
+  },
+  7,
+);
 
 /** Meat/cheese tray: foam/PET tray (BODY), domed content under film, printed sticker in the net top. */
 const tray: Archetype = {
@@ -646,7 +746,14 @@ const tray: Archetype = {
     // tray base: shallow box (body colour)
     roundedBox(m, w, h * 0.55, d, { radius: 0.01, seg: lod ? 1 : 2, region: REGION.BODY });
     // content dome: the label tile's top face is the whole tile (meat texture + sticker)
-    const net: Net = { top: [0, 0, 1, 1], front: [0, 0.9, 1, 1], back: [0, 0, 1, 0.1], left: [0, 0, 0.1, 1], right: [0.9, 0, 1, 1], bottom: [0, 0, 1, 1] };
+    const net: Net = {
+      top: [0, 0, 1, 1],
+      front: [0, 0.9, 1, 1],
+      back: [0, 0, 1, 0.1],
+      left: [0, 0, 0.1, 1],
+      right: [0.9, 0, 1, 1],
+      bottom: [0, 0, 1, 1],
+    };
     const c = emptyMesh();
     roundedBox(c, w * 0.9, h * 0.6, d * 0.88, {
       radius: Math.min(0.012, h * 0.25),
@@ -708,7 +815,11 @@ const detergent: Archetype = {
     // cap on the front half, handle bridge at the back
     cap(m, w * 0.22, bodyH * 0.99, d * 0.05, Math.min(0.03, w * 0.17), h - bodyH + 0.002, lod);
     const hnd = emptyMesh();
-    roundedBox(hnd, w * 0.14, h * 0.2, d * 0.32, { radius: 0.008, seg: lod ? 1 : 2, region: REGION.BODY });
+    roundedBox(hnd, w * 0.14, h * 0.2, d * 0.32, {
+      radius: 0.008,
+      seg: lod ? 1 : 2,
+      region: REGION.BODY,
+    });
     append(m, hnd, [-w * 0.28, bodyH * 0.78, -d * 0.12]);
     return m;
   },
@@ -731,11 +842,18 @@ const detergent: Archetype = {
 
 // ------------------------------------------------------------------------------------------------
 
-const carton: ArchetypeMaterial = { label: M(0.62), body: M(0.6), cap: M(0.4), metal: M(0.3, 1), grain: 0.25 };
+const carton: ArchetypeMaterial = {
+  label: M(0.62),
+  body: M(0.6),
+  cap: M(0.4),
+  metal: M(0.3, 1),
+  grain: 0.25,
+};
 
 export const ARCHETYPES: Record<string, Archetype> = {
   brick: netBox('brick', 0.004, 2, carton, (m, s, lod) => {
-    if (s[1] > s[0] * 1.6 && s[0] > 0.055) cap(m, -s[0] * 0.18, s[1] - 0.001, s[2] * 0.12, 0.013, 0.014, lod);
+    if (s[1] > s[0] * 1.6 && s[0] > 0.055)
+      cap(m, -s[0] * 0.18, s[1] - 0.001, s[2] * 0.12, 0.013, 0.014, lod);
   }),
   box: netBox('box', 0.0025, 2, { ...carton, label: M(0.55) }),
   bottle_pet: bottlePet,
@@ -749,8 +867,20 @@ export const ARCHETYPES: Record<string, Archetype> = {
   detergent,
   bag_flour: bagFlour,
   bag_rice: bagRice,
-  pillow_chips: pillowArch('pillow_chips', 0.09, 1, { label: M(0.26), body: M(0.3), cap: M(0.3), metal: M(0.3, 1), grain: 0.7 }),
-  sachet: pillowArch('sachet', 0.08, 0.4, { label: M(0.32), body: M(0.3), cap: M(0.3), metal: M(0.3, 1), grain: 0.5 }),
+  pillow_chips: pillowArch('pillow_chips', 0.09, 1, {
+    label: M(0.26),
+    body: M(0.3),
+    cap: M(0.3),
+    metal: M(0.3, 1),
+    grain: 0.7,
+  }),
+  sachet: pillowArch('sachet', 0.08, 0.4, {
+    label: M(0.32),
+    body: M(0.3),
+    cap: M(0.3),
+    metal: M(0.3, 1),
+    grain: 0.5,
+  }),
   egg_tray: eggTray,
   tray,
   chub,

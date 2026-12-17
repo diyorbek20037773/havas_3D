@@ -50,7 +50,11 @@ let fontsReady: Promise<void> | null = null;
 
 export function loadLabelFonts(): Promise<void> {
   fontsReady ??= (async () => {
-    const set = (typeof document !== 'undefined' ? document.fonts : (self as unknown as { fonts: FontFaceSet }).fonts) as FontFaceSet;
+    const set = (
+      typeof document !== 'undefined'
+        ? document.fonts
+        : (self as unknown as { fonts: FontFaceSet }).fonts
+    ) as FontFaceSet;
     await Promise.all(
       Object.entries(FONT_FILES).map(async ([fam, url]) => {
         try {
@@ -105,8 +109,22 @@ function plan(items: AtlasInput[], size: number, density: number): Tile[] {
     if (arch && !LOOSE.has(p.pack)) {
       const s = buildSize(p);
       const lay = arch.label(s);
-      tiles.push({ id: p.id, kind: 'label', w: clampPx(lay.w * density), h: clampPx(lay.h * density), x: 0, y: 0 });
-      tiles.push({ id: p.id, kind: 'impostor', w: clampPx(s[0] * density * 0.5, 8, 160), h: clampPx(s[1] * density * 0.5, 8, 200), x: 0, y: 0 });
+      tiles.push({
+        id: p.id,
+        kind: 'label',
+        w: clampPx(lay.w * density),
+        h: clampPx(lay.h * density),
+        x: 0,
+        y: 0,
+      });
+      tiles.push({
+        id: p.id,
+        kind: 'impostor',
+        w: clampPx(s[0] * density * 0.5, 8, 160),
+        h: clampPx(s[1] * density * 0.5, 8, 200),
+        x: 0,
+        y: 0,
+      });
     } else {
       tiles.push({ id: p.id, kind: 'impostor', w: 8, h: 8, x: 0, y: 0 });
     }
@@ -153,7 +171,14 @@ const sub = (t: Tile, f: Frac): Rect => ({
  * Draws `fn` into the face rect `fRef` (the mesh's UV net at reference size) with the aspect of the
  * product's real face (`fProd` of its own layout), so a non-uniformly scaled instance shows undistorted print.
  */
-function face(ctx: Ctx, t: Tile, fRef: Frac, fProd: Frac | undefined, layP: LabelLayout, fn: (r: Rect) => void): void {
+function face(
+  ctx: Ctx,
+  t: Tile,
+  fRef: Frac,
+  fProd: Frac | undefined,
+  layP: LabelLayout,
+  fn: (r: Rect) => void,
+): void {
   const r = sub(t, fRef);
   const fp = fProd ?? fRef;
   const physW = (fp[2] - fp[0]) * layP.w;
@@ -170,7 +195,13 @@ function face(ctx: Ctx, t: Tile, fRef: Frac, fProd: Frac | undefined, layP: Labe
   ctx.restore();
 }
 
-async function drawLabel(ctx: Ctx, t: Tile, p: CatalogProduct, arch: Archetype, ref: V3): Promise<void> {
+async function drawLabel(
+  ctx: Ctx,
+  t: Tile,
+  p: CatalogProduct,
+  arch: Archetype,
+  ref: V3,
+): Promise<void> {
   const rnd = rngFor(p.id);
   const layR = arch.label(ref);
   const layP = arch.label(buildSize(p));
@@ -192,13 +223,22 @@ async function drawLabel(ctx: Ctx, t: Tile, p: CatalogProduct, arch: Archetype, 
     ctx.fillRect(t.x, t.y, t.w, t.h);
     drawFlap(ctx, full, { ...p, label: { ...p.label, bg: '#c4beb2', fg: '#a8a296' } }, rnd);
     F('top', (r) => drawFront(ctx, { x: r.x + r.w * 0.2, y: r.y, w: r.w * 0.6, h: r.h }, p, rnd));
-    F('front', (r) => drawFront(ctx, { x: r.x + r.w * 0.3, y: r.y + r.h * 0.1, w: r.w * 0.4, h: r.h * 0.8 }, p, rnd));
+    F('front', (r) =>
+      drawFront(
+        ctx,
+        { x: r.x + r.w * 0.3, y: r.y + r.h * 0.1, w: r.w * 0.4, h: r.h * 0.8 },
+        p,
+        rnd,
+      ),
+    );
     return;
   }
   if (layR.kind === 'wrap') {
     drawBack(ctx, full, p, rnd, false);
-    if (f.back) face(ctx, t, [0.74, 0, 1, 1], [0.74, 0, 1, 1], layP, (r) => drawBack(ctx, r, p, rnd, true));
-    if (f.left) face(ctx, t, [0, 0, 0.26, 1], [0, 0, 0.26, 1], layP, (r) => drawSide(ctx, r, p, rnd));
+    if (f.back)
+      face(ctx, t, [0.74, 0, 1, 1], [0.74, 0, 1, 1], layP, (r) => drawBack(ctx, r, p, rnd, true));
+    if (f.left)
+      face(ctx, t, [0, 0, 0.26, 1], [0, 0, 0.26, 1], layP, (r) => drawSide(ctx, r, p, rnd));
     F('front', (r) => drawFront(ctx, r, p, rnd));
   } else {
     if (arch.id === 'chub') {
@@ -238,7 +278,16 @@ async function drawLabel(ctx: Ctx, t: Tile, p: CatalogProduct, arch: Archetype, 
 }
 
 /** Front view with alpha: the far-LOD card. Copies the front face from the already drawn label. */
-function drawImpostor(ctx: Ctx, canvas: CanvasImageSource, t: Tile, label: Tile | undefined, p: CatalogProduct, arch: Archetype | null, ref: V3 | null, colors: { cap: string; body: string }): void {
+function drawImpostor(
+  ctx: Ctx,
+  canvas: CanvasImageSource,
+  t: Tile,
+  label: Tile | undefined,
+  p: CatalogProduct,
+  arch: Archetype | null,
+  ref: V3 | null,
+  colors: { cap: string; body: string },
+): void {
   ctx.clearRect(t.x - PAD, t.y - PAD, t.w + PAD * 2, t.h + PAD * 2);
   if (!arch || !label) {
     ctx.fillStyle = colors.body;
@@ -293,7 +342,11 @@ const yieldFrame = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 export async function buildAtlas(
   items: AtlasInput[],
-  opts: { size: number; accent: string; colors: (p: CatalogProduct) => { cap: string; body: string } },
+  opts: {
+    size: number;
+    accent: string;
+    colors: (p: CatalogProduct) => { cap: string; body: string };
+  },
 ): Promise<AtlasResult> {
   await loadLabelFonts();
   let density = opts.size >= 4096 ? 1300 : 700;
@@ -311,7 +364,12 @@ export async function buildAtlas(
   ctx.fillRect(0, 0, opts.size, opts.size);
   const byKey = new Map(tiles.map((t) => [`${t.id}/${t.kind}`, t]));
   const entries = new Map<string, AtlasEntry>();
-  const uv = (t: Tile): UVRect => [t.x / opts.size, t.y / opts.size, t.w / opts.size, t.h / opts.size];
+  const uv = (t: Tile): UVRect => [
+    t.x / opts.size,
+    t.y / opts.size,
+    t.w / opts.size,
+    t.h / opts.size,
+  ];
   let n = 0;
   for (const it of items) {
     const p = it.product;
@@ -325,9 +383,22 @@ export async function buildAtlas(
     if (++n % 24 === 0) await yieldFrame();
     const p = it.product;
     const it2 = byKey.get(`${p.id}/impostor`)!;
-    drawImpostor(ctx, canvas as CanvasImageSource, it2, byKey.get(`${p.id}/label`), p, LOOSE.has(p.pack) ? null : it.arch, it.ref, opts.colors(p));
+    drawImpostor(
+      ctx,
+      canvas as CanvasImageSource,
+      it2,
+      byKey.get(`${p.id}/label`),
+      p,
+      LOOSE.has(p.pack) ? null : it.arch,
+      it.ref,
+      opts.colors(p),
+    );
     const lt = byKey.get(`${p.id}/label`);
-    entries.set(p.id, { label: lt ? uv(lt) : null, impostor: uv(it2), tag: uv(byKey.get(`${p.id}/tag`)!) });
+    entries.set(p.id, {
+      label: lt ? uv(lt) : null,
+      impostor: uv(it2),
+      tag: uv(byKey.get(`${p.id}/tag`)!),
+    });
   }
   return { canvas, size: opts.size, entries, density };
 }

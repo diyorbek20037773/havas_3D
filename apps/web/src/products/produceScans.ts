@@ -3,7 +3,15 @@
  * LOD meshes in metres plus one atlas (albedo; normal xy + roughness). A quarter-resolution preview gates
  * the first frame; the full one streams in after the store is ready (upgrade()).
  */
-import { BufferAttribute, BufferGeometry, LinearMipmapLinearFilter, NoColorSpace, SRGBColorSpace, TextureLoader, type Texture } from 'three/webgpu';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  LinearMipmapLinearFilter,
+  NoColorSpace,
+  SRGBColorSpace,
+  TextureLoader,
+  type Texture,
+} from 'three/webgpu';
 
 export const SCANS_BASE = '/assets/produce/';
 
@@ -93,7 +101,11 @@ export async function loadProduceScans(base = SCANS_BASE): Promise<ProduceScans 
     if (!binRes.ok) return null;
     const bin = await binRes.arrayBuffer();
     const geos = new Map<string, BufferGeometry[]>();
-    for (const [name, t] of Object.entries(meta.types)) geos.set(name, t.lods.map((l) => geometry(bin, l)));
+    for (const [name, t] of Object.entries(meta.types))
+      geos.set(
+        name,
+        t.lods.map((l) => geometry(bin, l)),
+      );
     return {
       geos,
       tiles: new Map(Object.keys(meta.types).map((k, i) => [k, i])),
@@ -102,7 +114,10 @@ export async function loadProduceScans(base = SCANS_BASE): Promise<ProduceScans 
       albedo,
       nr,
       async upgrade(swap) {
-        const [a, n] = await Promise.all([tex(base + meta.albedo, true), tex(base + meta.nr, false)]);
+        const [a, n] = await Promise.all([
+          tex(base + meta.albedo, true),
+          tex(base + meta.nr, false),
+        ]);
         swap(a, n);
       },
     };
@@ -117,7 +132,10 @@ export async function loadProduceScans(base = SCANS_BASE): Promise<ProduceScans 
  * mean X/Z ratio, keeping the scan's own proportions), the height moves only halfway to the catalog height
  * (a scan stretched to an arbitrary box no longer looks like the fruit it was scanned from).
  */
-export function fitToSize(g: BufferGeometry, size: readonly [number, number, number]): BufferGeometry {
+export function fitToSize(
+  g: BufferGeometry,
+  size: readonly [number, number, number],
+): BufferGeometry {
   const c = g.clone();
   const b = g.boundingBox!;
   const sx = b.max.x - b.min.x;

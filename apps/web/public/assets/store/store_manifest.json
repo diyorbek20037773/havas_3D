@@ -5,25 +5,25 @@
  "lightmaps": {
   "arch": {
    "size": 2048,
-   "scale": 2.39783,
+   "scale": 2.34131,
    "files": {
     "full": "lm_arch.webp",
     "half": "lm_arch_half.webp"
    },
-   "texelsPerM": 37.9
+   "texelsPerM": 36.1
   },
   "fix": {
    "size": 3072,
-   "scale": 3.01042,
+   "scale": 2.79127,
    "files": {
     "full": "lm_fix.webp",
     "half": "lm_fix_half.webp"
    },
-   "texelsPerM": 33.3
+   "texelsPerM": 31.4
   },
   "ext": {
    "size": 1024,
-   "scale": 2.35514,
+   "scale": 2.35506,
    "files": {
     "full": "lm_ext.webp"
    },
@@ -55,8 +55,10 @@
   "ARCH__vent_grille": "arch",
   "ARCH__wall_paint": "arch",
   "ARCH__wall_panel": "arch",
+  "ARCH__wood_veneer": "arch",
   "EXT__exterior_paving": "ext",
   "EXT__wall_paint": "ext",
+  "FIX__bag_film": "fix",
   "FIX__banner_yellow": "fix",
   "FIX__basket_plastic": "fix",
   "FIX__basket_slots": "fix",
@@ -77,6 +79,7 @@
   "FIX__plastic_dark": "fix",
   "FIX__plastic_grip": "fix",
   "FIX__price_rail": "fix",
+  "FIX__print_white": "fix",
   "FIX__rubber_belt": "fix",
   "FIX__rubber_black": "fix",
   "FIX__rubber_mat": "fix",
@@ -90,8 +93,11 @@
   "NB__acrylic__GLASS": "",
   "NB__alu_frame__STATIC_ARCH": "",
   "NB__alu_frame__STATIC_FIXTURES": "",
+  "NB__banner_accent__STATIC_FIXTURES": "",
   "NB__banner_accent__STATIC_PROPS": "",
+  "NB__banner_ink__STATIC_FIXTURES": "",
   "NB__banner_ink__STATIC_PROPS": "",
+  "NB__banner_yellow_text__STATIC_FIXTURES": "",
   "NB__banner_yellow_text__STATIC_PROPS": "",
   "NB__brushed_steel__STATIC_ARCH": "",
   "NB__brushed_steel__STATIC_FIXTURES": "",
@@ -106,6 +112,7 @@
   "NB__led_diffuser__EMISSIVE": "",
   "NB__led_spot__EMISSIVE": "",
   "NB__screen_glow__EMISSIVE": "",
+  "NB__sign_glow__STATIC_PROPS": "",
   "NB__sign_text__STATIC_PROPS": "",
   "NB__tbar__STATIC_ARCH": "",
   "NB__track_black__STATIC_FIXTURES": "",

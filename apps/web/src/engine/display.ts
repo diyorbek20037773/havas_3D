@@ -7,7 +7,13 @@
  * whole scene again before a tier switch (the frame is held meanwhile).
  */
 import { effect } from '@preact/signals';
-import { InstancedMesh, type Object3D, type PerspectiveCamera, type Scene, type WebGPURenderer } from 'three/webgpu';
+import {
+  InstancedMesh,
+  type Object3D,
+  type PerspectiveCamera,
+  type Scene,
+  type WebGPURenderer,
+} from 'three/webgpu';
 import type { Post } from './post';
 import { qualityTier, TIERS, type Tier } from './quality';
 
@@ -53,7 +59,11 @@ function inScene(o: Object3D, scene: Scene): boolean {
   return false;
 }
 
-async function compileWith(post: Post | null, root: Object3D, onProgress?: (f: number) => void): Promise<void> {
+async function compileWith(
+  post: Post | null,
+  root: Object3D,
+  onProgress?: (f: number) => void,
+): Promise<void> {
   const { renderer, scene, camera } = d!;
   const saved = new Map<InstancedMesh, [number, boolean]>();
   root.traverse((o) => {
@@ -115,12 +125,18 @@ async function apply(tier: Tier): Promise<void> {
   for (const fn of tierListeners) fn(tier);
 }
 
-export function initDisplay(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera): void {
+export function initDisplay(
+  renderer: WebGPURenderer,
+  scene: Scene,
+  camera: PerspectiveCamera,
+): void {
   d = { renderer, scene, camera, post: null, tier: null, hold: false };
   postMod = import('./post');
   effect(() => {
     const t = qualityTier.value;
-    chain = chain.then(() => apply(t)).catch((e: unknown) => console.error('quality tier switch failed', e));
+    chain = chain
+      .then(() => apply(t))
+      .catch((e: unknown) => console.error('quality tier switch failed', e));
   });
 }
 

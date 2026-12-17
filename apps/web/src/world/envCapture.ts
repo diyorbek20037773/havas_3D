@@ -15,7 +15,12 @@ import {
   type WebGPURenderer,
 } from 'three/webgpu';
 
-export async function captureStoreEnvironment(renderer: WebGPURenderer, scene: Scene, at: Vector3, size = 256): Promise<Texture> {
+export async function captureStoreEnvironment(
+  renderer: WebGPURenderer,
+  scene: Scene,
+  at: Vector3,
+  size = 256,
+): Promise<Texture> {
   const rt = new CubeRenderTarget(size, { type: HalfFloatType });
   const cube = new CubeCamera(0.05, 60, rt);
   cube.position.copy(at);

@@ -131,7 +131,7 @@ test('search "sut" then "Yo\'l ko\'rsatish" creates a path', async ({ page }) =>
 test('settings persist', async ({ page }) => {
   await enter(page);
   await page.getByTestId('settings-button').click();
-  await page.getByLabel(/Yurishda yengil tebranish/).setChecked(false);
+  await page.getByLabel(/Yurganda kamera tebranishi/).setChecked(false);
   await page.reload();
   const stored = await page.evaluate(() => localStorage.getItem('havas.settings'));
   expect(JSON.parse(stored ?? '{}')).toMatchObject({ headBob: false });

@@ -14,18 +14,21 @@ import {
   Box3,
   BufferAttribute,
   BufferGeometry,
+  Color,
   DynamicDrawUsage,
   Frustum,
   Group,
   InstancedInterleavedBuffer,
   InstancedMesh,
   InterleavedBufferAttribute,
+  LatheGeometry,
   Matrix4,
   Mesh,
   MeshStandardNodeMaterial,
   Object3D,
   PlaneGeometry,
   Ray,
+  Vector2,
   Vector3,
   type Material,
   type PerspectiveCamera,
@@ -53,6 +56,7 @@ import {
   impostorMaterial,
   INSTANCE_ATTRS,
   INSTANCE_STRIDE,
+  netMaterial,
   opaqueMaterial,
   produceDetail,
   produceMaterial,
@@ -78,7 +82,11 @@ export interface ProductWorldContext {
 const TRI_BUDGET = 250_000;
 /** Whole-frame triangle caps (store + products): §15 allows 600k; the low tier (weak phones) is held at
  *  440k. The product budget shrinks to what the loaded store geometry leaves (setStoreTriangles). */
-const FRAME_TRIS: Record<keyof typeof TIERS, number> = { low: 440_000, medium: 590_000, high: 590_000 };
+const FRAME_TRIS: Record<keyof typeof TIERS, number> = {
+  low: 440_000,
+  medium: 580_000,
+  high: 580_000,
+};
 /** Instanced price tags, impostor cards and other per-frame extras outside the product layers. */
 const FRAME_MARGIN = 12_000;
 let storeTris = 300_000;
@@ -95,6 +103,25 @@ const MAX_ROWS_NEAR = 4;
 const S = INSTANCE_STRIDE;
 /** Stock closure colours (bottled water, oils, drinks). */
 const CAPS = ['#2f5aa8', '#e8e6e0', '#b8352a', '#2d6a3a', '#d9b432', '#1e2a44', '#e8e6e0'];
+/** Produce sold in knitted net bags (sRGB thread colours): every crate-wall (PW) crate of these types,
+ *  and every other island crate, holds bags instead of a loose pile. */
+const NET_BAGS: Record<string, string> = { onion: '#9c2a1c', potato: '#b8902a' };
+
+/** Unit net bag (lathe along +Z, body z -1..1, radius 1): a full sausage body, gathered into a neck
+ *  and a clipped tail at +Z. Instances scale it to (W/2, H/2, L/2). */
+function netBagGeometry(): BufferGeometry {
+  const pts: Vector2[] = [];
+  for (let i = 0; i <= 12; i++) {
+    const y = -1 + (i / 12) * 1.9;
+    pts.push(new Vector2(Math.pow(Math.max(0, 1 - Math.pow(Math.abs(y), 2.6)), 1 / 2.6), y));
+  }
+  pts.push(new Vector2(0.34, 0.99), new Vector2(0.12, 1.07), new Vector2(0.07, 1.12));
+  pts.push(new Vector2(0.11, 1.2), new Vector2(0.13, 1.27), new Vector2(0.0, 1.28));
+  pts[0]!.x = 0.0;
+  const g = new LatheGeometry(pts, 14);
+  g.rotateX(Math.PI / 2);
+  return g;
+}
 
 // ------------------------------------------------------------------------------------------------
 // small utils
@@ -143,7 +170,8 @@ function produceGeometry(m: ProduceMesh): BufferGeometry {
   g.setAttribute('position', new BufferAttribute(new Float32Array(m.pos), 3));
   g.setAttribute('color', new BufferAttribute(new Float32Array(m.col), 4));
   g.setIndex(new BufferAttribute(new Uint16Array(m.idx), 1));
-  if (m.nor && m.nor.length === m.pos.length) g.setAttribute('normal', new BufferAttribute(new Float32Array(m.nor), 3));
+  if (m.nor && m.nor.length === m.pos.length)
+    g.setAttribute('normal', new BufferAttribute(new Float32Array(m.nor), 3));
   else g.computeVertexNormals();
   return g;
 }
@@ -230,6 +258,9 @@ interface Block {
   low: boolean;
   kind: number;
   impostor: number; // index into impostor arrays, -1 if none
+  /** Net bag shells of this block (produce in bags), [s0, s1) into the bag arrays. */
+  s0: number;
+  s1: number;
   /** For picking: world->local and the local box. */
   inv: Matrix4;
   bmin: Vector3;
@@ -381,6 +412,8 @@ export async function loadProducts(
   const impM: number[] = [];
   const impD: number[] = [];
   const mound: ProduceMesh = { pos: [], col: [], idx: [] };
+  const bagM: number[] = [];
+  const bagD: number[] = [];
 
   const M = new Matrix4();
   const L = new Matrix4();
@@ -425,6 +458,7 @@ export async function loadProducts(
     M.fromArray(slot.matrix);
     const bi = blocks.length;
     const u0 = units.n;
+    const s0 = bagM.length / 16;
     const [w, h, d] = p.size;
     const facings = slot.item.facings;
     const rows = slot.item.depth;
@@ -443,7 +477,13 @@ export async function loadProducts(
       const sk = shape.skin;
       // surfY: world height of the pile surface over this piece, invH: 1 / piece height; the material
       // darkens what lies below the surface (light inside a pile only leaks through the gaps)
-      const unitData = (r: () => number, occl: number, surfY: number, invH: number, shade = 1): number[] => {
+      const unitData = (
+        r: () => number,
+        occl: number,
+        surfY: number,
+        invH: number,
+        shade = 1,
+      ): number[] => {
         const t = tints[Math.floor(r() * tints.length)]!;
         // value jitter per piece, plus a small hue drift (riper / greener pieces)
         // (wider than a render farm would pick: real crates mix lots, ripeness and sun-side colour)
@@ -491,7 +531,90 @@ export async function loadProducts(
         }
         return L.multiply(SC.makeScale(sj, sj * (0.94 + r() * 0.12), sj));
       };
-      if (bin) {
+      const netHex = bin ? NET_BAGS[pk.slice(2)] : undefined;
+      const bagged =
+        !!netHex &&
+        (slot.shelfId.startsWith('PW') ||
+          hashStr(`${slot.shelfId}/${slot.level}/${slot.slot}`) % 2 === 0);
+      if (bin && bagged) {
+        // net bags lying in the crate (rule 8: produce is sold bagged too): two bags side by side along
+        // the crate, a third across them on top; each bag is a tight bundle of the same scan pieces
+        // (instanced like a pile) inside a knitted net shell
+        const C = new Matrix4().set(
+          ...(bin.m.slice(0, 4) as [number, number, number, number]),
+          ...(bin.m.slice(4, 8) as [number, number, number, number]),
+          ...(bin.m.slice(8, 12) as [number, number, number, number]),
+          0,
+          0,
+          0,
+          1,
+        );
+        const [BW, BH, BD] = bin.size;
+        const f = Math.max(foot[0], foot[2]);
+        const ih = foot[1];
+        const nL = Math.max(2, Math.min(5, Math.round((BD * 0.74) / f)));
+        const sp = f * 0.9;
+        const bagL = (nL - 1) * sp + f;
+        const bagW = Math.min(BW * 0.5, 2 * sp * 0.95 + f * 0.6);
+        const bagH = ih * 1.5;
+        const nc = new Color(netHex);
+        const bagAt = (x: number, y: number, z: number, yaw: number, roll: number): void => {
+          const B = C.clone()
+            .multiply(T.makeTranslation(x, y, z))
+            .multiply(R.makeRotationY(yaw))
+            .multiply(SC.makeRotationZ(roll));
+          const top = tmpV.set(0, bagH * 0.5, 0).applyMatrix4(B).y;
+          // bottom layer: two columns along the bag; top layer: one column in their hollows
+          for (let layer = 0; layer < 2; layer++) {
+            const n = layer ? nL - 1 : nL;
+            const cols = layer ? 1 : 2;
+            for (let i = 0; i < n; i++)
+              for (let c = 0; c < cols; c++) {
+                const px = cols > 1 ? (c - 0.5) * sp * 0.95 : 0;
+                const pz = (i - (n - 1) / 2) * sp;
+                const py = -bagH / 2 + 0.002 + layer * ih * 0.52;
+                pushUnit(
+                  B.clone().multiply(
+                    itemLocal(
+                      px + (rnd() - 0.5) * f * 0.12,
+                      py,
+                      pz + (rnd() - 0.5) * f * 0.12,
+                      rnd,
+                      0.9,
+                    ),
+                  ),
+                  unitData(rnd, 1, top, 1 / ih, 0.82 + layer * 0.1),
+                  0,
+                  false,
+                  bi,
+                );
+              }
+          }
+          const S2 = B.clone().multiply(
+            SC.makeScale(bagW / 2 + 0.003, bagH / 2 + 0.004, bagL / 2 + f * 0.08),
+          );
+          bagM.push(...S2.elements);
+          const k = 0.88 + rnd() * 0.2;
+          bagD.push(0, 0, 0, 0, 0, 0, 0, 0, nc.r * k, nc.g * k, nc.b * k, 22, 1, 13, 0, 0);
+        };
+        const fy = bin.floorY + bagH / 2;
+        const half = Math.min(BW / 4, bagW / 2 + 0.004);
+        const flip = (): number => (rnd() < 0.5 ? 0 : Math.PI);
+        bagAt(-half, fy, (rnd() - 0.5) * 0.02, flip() + (rnd() - 0.5) * 0.08, (rnd() - 0.5) * 0.12);
+        bagAt(half, fy, (rnd() - 0.5) * 0.02, flip() + (rnd() - 0.5) * 0.08, (rnd() - 0.5) * 0.12);
+        // on top, lying across (or diagonally where the crate is too narrow for the bag)
+        const across = bagL + f * 0.2 < BW ? Math.PI / 2 : 0.55;
+        bagAt(
+          (rnd() - 0.5) * 0.03,
+          fy + bagH * 0.78,
+          (rnd() - 0.5) * BD * 0.2,
+          (rnd() < 0.5 ? 1 : -1) * across + (rnd() - 0.5) * 0.25,
+          (rnd() - 0.5) * 0.1,
+        );
+        localMin = new Vector3(-BW / 2, bin.floorY, -BD / 2);
+        localMax = new Vector3(BW / 2, bin.floorY + BH + bagH, BD / 2);
+        M.copy(C);
+      } else if (bin) {
         // crate pile (rule 8): items hex-packed and nestled into each other on a dome that rises from just
         // under the rim to a heap above it, a second layer on the crown, a dark pile surface underneath
         const C = new Matrix4().set(
@@ -535,7 +658,13 @@ export async function loadProducts(
           // pieces along the crate walls sit lower than the rim and in the walls' shade
           const wall = Math.min(BW / 2 - Math.abs(x), BD / 2 - Math.abs(z));
           const shade = 0.7 + 0.3 * Math.min(1, wall / (Math.min(fx, fz) * 1.2)) + lift * 0.1;
-          pushUnit(C.clone().multiply(itemLocal(x, y, z, rnd, tilt + (shape.tumble ?? 0))), unitData(rnd, 1, surf, 1 / ih, shade), 0, false, bi);
+          pushUnit(
+            C.clone().multiply(itemLocal(x, y, z, rnd, tilt + (shape.tumble ?? 0))),
+            unitData(rnd, 1, surf, 1 / ih, shade),
+            0,
+            false,
+            bi,
+          );
         };
         for (let iz = 0; iz < nz; iz++) {
           const stag = iz % 2 ? 0.5 : 0;
@@ -559,7 +688,11 @@ export async function loadProducts(
         // deep crevices: a fraction of the skin colour, greyed (the light inside a pile is neutral, dim)
         const gap = (c: V3, k: number): V3 => {
           const y = (c[0] + c[1] + c[2]) / 3;
-          return [0.07 * k * (y + (c[0] - y) * 0.6), 0.07 * k * (y + (c[1] - y) * 0.6), 0.07 * k * (y + (c[2] - y) * 0.6)];
+          return [
+            0.07 * k * (y + (c[0] - y) * 0.6),
+            0.07 * k * (y + (c[1] - y) * 0.6),
+            0.07 * k * (y + (c[2] - y) * 0.6),
+          ];
         };
         const base = mound.pos.length / 3;
         const GX = 7;
@@ -595,12 +728,27 @@ export async function loadProducts(
             for (let f = 0; f < facings - (L2 ? 1 : 0); f++) {
               if (L2 && !shape.lying && rnd() < 0.35) continue;
               const stag = !shape.lying && r % 2 ? 0.25 : 0;
-              const x = -bw / 2 + cw * (f + 0.5 + L2 * 0.5 + stag) + (rnd() - 0.5) * cw * (shape.lying ? 0.06 : 0.18);
-              const z = -(r * rl + len / 2 + (L2 && !shape.lying ? rl * 0.5 : 0)) - 0.004 + (rnd() - 0.5) * rl * 0.12;
+              const x =
+                -bw / 2 +
+                cw * (f + 0.5 + L2 * 0.5 + stag) +
+                (rnd() - 0.5) * cw * (shape.lying ? 0.06 : 0.18);
+              const z =
+                -(r * rl + len / 2 + (L2 && !shape.lying ? rl * 0.5 : 0)) -
+                0.004 +
+                (rnd() - 0.5) * rl * 0.12;
               const y = L2 * foot[1] * (shape.lying ? 0.8 : 0.62);
               pushUnit(
-                M.clone().multiply(itemLocal(Math.min(bw / 2 - cw * 0.45, x), y, z, rnd, shape.lying ? 0.15 : 0.3)),
-                unitData(rnd, 0.6, tmpV.set(x, foot[1] * (layers > 1 ? (shape.lying ? 1.3 : 1.25) : 0.9), z).applyMatrix4(M).y, 1 / foot[1]),
+                M.clone().multiply(
+                  itemLocal(Math.min(bw / 2 - cw * 0.45, x), y, z, rnd, shape.lying ? 0.15 : 0.3),
+                ),
+                unitData(
+                  rnd,
+                  0.6,
+                  tmpV
+                    .set(x, foot[1] * (layers > 1 ? (shape.lying ? 1.3 : 1.25) : 0.9), z)
+                    .applyMatrix4(M).y,
+                  1 / foot[1],
+                ),
                 L2 ? 0 : r,
                 false,
                 bi,
@@ -715,7 +863,24 @@ export async function loadProducts(
           .makeTranslation(0, wh / 2, -level.depth + 0.002)
           .multiply(SC.makeScale(bw + 0.04, wh, 1));
         blobM.push(...M.clone().multiply(wl).elements);
-        blobD.push(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.38 * (1 - room / 0.08), 1, bw / 2 + 0.02, wh / 2);
+        blobD.push(
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0.38 * (1 - room / 0.08),
+          1,
+          bw / 2 + 0.02,
+          wh / 2,
+        );
       }
     }
 
@@ -734,8 +899,12 @@ export async function loadProducts(
       fe.addScaledVector(n, level.tag[0] + (slot.slot % 2) * 0.0004).add(
         tmpV.set(0, level.tag[1], 0),
       );
-      const tw = Math.min(0.08, Math.max(0.05, bw * 0.9));
+      // big, readable cards: A6-ish on the produce crates, 60-90 mm on shelf rails
+      const big = shelf.kind === 'produce_table';
+      const tw = big ? 0.2 : Math.min(0.09, Math.max(0.06, bw * 0.9));
       const th = tw * 0.5;
+      // produce: hung proud of the crate rail (in front of its lip), not tucked behind it
+      if (big) fe.addScaledVector(n, 0.035).y -= 0.03;
       const tm = new Matrix4()
         .makeBasis(a, new Vector3(0, 1, 0), n)
         .setPosition(fe)
@@ -758,6 +927,8 @@ export async function loadProducts(
       low: level.y < 1.1,
       kind,
       impostor: impIndex,
+      s0,
+      s1: bagM.length / 16,
       inv: M.clone().invert(),
       bmin: localMin,
       bmax: localMax,
@@ -800,12 +971,17 @@ export async function loadProducts(
     return l;
   };
   const tags = staticLayer(quadGeometry(), tagMaterial(tex), tagM, tagD, 'price-tags');
+  const bagLayer = new Layer(netBagGeometry(), netMaterial(), Math.max(1, bagM.length / 16), 'net-bags');
+  group.add(bagLayer.mesh);
+  const bagMats = new Float32Array(bagM);
+  const bagData = new Float32Array(bagD);
   const blobs = staticLayer(quadGeometry(), contactMaterial(), blobM, blobD, 'contact-shadows');
   blobs.mesh.receiveShadow = false;
   blobs.mesh.renderOrder = 1;
   // clear packs (PET/glass shells, depthWrite off) must blend after the shadow quads behind them,
   // or the quads are painted over the liquid
-  for (const k of kinds) for (const l of k.lods) if (Array.isArray(l.mesh.material)) l.mesh.renderOrder = 2;
+  for (const k of kinds)
+    for (const l of k.lods) if (Array.isArray(l.mesh.material)) l.mesh.renderOrder = 2;
   const impLayer = new Layer(
     quadGeometry(),
     impostorMaterial(tex),
@@ -920,6 +1096,7 @@ export async function loadProducts(
     const cam = camera.getWorldPosition(tmpV);
     for (const k of kinds) for (const l of k.lods) l.reset();
     impLayer.reset();
+    bagLayer.reset();
     // squeeze 3: produce piles beyond 12 m dropped, card-less far packs (trays, flat packs) front row only
     const produceFar = squeeze >= 3 ? 12 : PRODUCE_FAR;
     const farRows = squeeze >= 3 ? 1 : 3;
@@ -929,8 +1106,12 @@ export async function loadProducts(
         if (dist > produceFar || !visible(b, dist)) continue;
         // produce keeps its anatomy a little further out than packs (piles are seen from above, close)
         const pl = kinds[b.kind]!.lods;
-        const layer = pl[dist < Math.max(near * 1.15, 1.6) * pNear ? 0 : dist < Math.max(mid, 4.5 * pMid) ? 1 : 2]!;
+        const layer =
+          pl[
+            dist < Math.max(near * 1.15, 1.6) * pNear ? 0 : dist < Math.max(mid, 4.5 * pMid) ? 1 : 2
+          ]!;
         for (let i = b.u0; i < b.u1; i++) layer.push(units.mats, units.data, i);
+        for (let i = b.s0; i < b.s1; i++) bagLayer.push(bagMats, bagData, i);
         continue;
       }
       if (dist >= mid) {
@@ -952,16 +1133,18 @@ export async function loadProducts(
         const r = units.row[i]!;
         if (r >= maxRow && !(units.behindGap[i] && r < maxRow + 1)) continue;
         const lod = isNear && r === 0 && squeeze < 2 ? 0 : 1;
-        if (!k.lods[lod]!.push(units.mats, units.data, i)) k.lods[1]!.push(units.mats, units.data, i);
+        if (!k.lods[lod]!.push(units.mats, units.data, i))
+          k.lods[1]!.push(units.mats, units.data, i);
       }
     }
-    productTris = impLayer.count * 2 + tags.count * 2;
+    productTris = impLayer.count * 2 + tags.count * 2 + bagLayer.count * bagLayer.tris;
     for (const k of kinds)
       for (const l of k.lods) {
         l.commit();
         productTris += l.count * l.tris;
       }
     impLayer.commit();
+    bagLayer.commit();
     // adapt the LOD radii (then the near row depth) to the triangle budget
     const nearMin = 1.4 * density;
     const midMin = 3.5 * density;
@@ -971,8 +1154,10 @@ export async function loadProducts(
         mid = Math.max(midMin, mid * 0.9);
       } else if (rowsNear > 1) rowsNear--;
       else if (squeeze < 3) squeeze++;
-      else if (mid > 1.6) mid = Math.max(1.6, mid * 0.85); // then far cards come closer
-      else if (pMid > 0.5) pMid = Math.max(0.5, pMid * 0.85); // then produce piles drop to lighter LODs
+      else if (mid > 1.6)
+        mid = Math.max(1.6, mid * 0.85); // then far cards come closer
+      else if (pMid > 0.5)
+        pMid = Math.max(0.5, pMid * 0.85); // then produce piles drop to lighter LODs
       else if (pNear > 0.6) pNear = Math.max(0.6, pNear * 0.9);
       else return finishRebuild();
       dirty = true;
@@ -1009,7 +1194,10 @@ export async function loadProducts(
   rebuild();
   let tierNow: keyof typeof TIERS = 'high';
   const updateBudget = (): void => {
-    budget = Math.max(60_000, Math.min(TRI_BUDGET * density ** 1.5, FRAME_TRIS[tierNow] - storeTris - FRAME_MARGIN));
+    budget = Math.max(
+      60_000,
+      Math.min(TRI_BUDGET * density ** 1.5, FRAME_TRIS[tierNow] - storeTris - FRAME_MARGIN),
+    );
     dirty = true;
   };
   onStoreTris = updateBudget;
@@ -1068,7 +1256,9 @@ export async function loadProducts(
       squeeze,
       rowsNear,
       kinds: kinds
-        .flatMap((k) => k.lods.map((l, li) => [`${k.key}:${li}`, l.count, l.count * l.tris] as const))
+        .flatMap((k) =>
+          k.lods.map((l, li) => [`${k.key}:${li}`, l.count, l.count * l.tris] as const),
+        )
         .filter((e) => e[2] > 0)
         .sort((a, b) => b[2] - a[2])
         .slice(0, 8),

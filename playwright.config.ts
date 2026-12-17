@@ -37,6 +37,8 @@ export default defineConfig({
       TELEGRAM_BOT_TOKEN: '',
       TELEGRAM_CHAT_ID: '',
       ORDERS_FALLBACK_PATH: 'test-results/e2e-orders-fallback.jsonl',
+      // Many order specs run within a minute; production keeps the default 5/min.
+      RATE_LIMIT_MAX: '100',
     },
   },
   projects: [

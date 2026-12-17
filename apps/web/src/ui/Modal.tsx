@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { t } from '../i18n';
 import { closePanel } from '../state/ui';
+import { Icon } from './Icon';
 
 const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])';
@@ -10,9 +11,12 @@ interface Props {
   title: string;
   children: ComponentChildren;
   testId?: string;
+  /** Extra class on the dialog (e.g. 'modal-wide'). */
+  className?: string;
+  footer?: ComponentChildren;
 }
 
-export function Modal({ title, children, testId }: Props) {
+export function Modal({ title, children, testId, className, footer }: Props) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -44,7 +48,7 @@ export function Modal({ title, children, testId }: Props) {
   return (
     <div class="backdrop" onPointerDown={(e) => e.target === e.currentTarget && closePanel()}>
       <div
-        class="modal"
+        class={`modal${className ? ` ${className}` : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -54,11 +58,20 @@ export function Modal({ title, children, testId }: Props) {
       >
         <header class="modal-head">
           <h2>{title}</h2>
-          <button class="btn icon" type="button" onClick={closePanel} aria-label={t('close')}>
-            ×
+          <span class="chip chip-light" aria-hidden="true">
+            Esc
+          </span>
+          <button
+            class="btn icon close-btn"
+            type="button"
+            onClick={closePanel}
+            aria-label={t('close')}
+          >
+            <Icon name="close" size={20} />
           </button>
         </header>
         <div class="modal-body">{children}</div>
+        {footer && <footer class="modal-foot">{footer}</footer>}
       </div>
     </div>
   );

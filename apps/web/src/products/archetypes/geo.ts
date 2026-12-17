@@ -29,7 +29,14 @@ export interface MeshData {
 
 export const emptyMesh = (): MeshData => ({ pos: [], nor: [], uv: [], region: [], idx: [[], []] });
 
-export function vert(m: MeshData, p: number[], n: number[], u: number, v: number, region: number): number {
+export function vert(
+  m: MeshData,
+  p: number[],
+  n: number[],
+  u: number,
+  v: number,
+  region: number,
+): number {
   m.pos.push(p[0]!, p[1]!, p[2]!);
   const l = Math.hypot(n[0]!, n[1]!, n[2]!) || 1;
   m.nor.push(n[0]! / l, n[1]! / l, n[2]! / l);
@@ -133,7 +140,8 @@ export function lathe(m: MeshData, profile: ProfilePt[], o: LatheOpts): void {
     const a = rings[k]!;
     const b = rings[k + 1]!;
     if (a.p.y === b.p.y && a.p.r === b.p.r) continue; // crease duplicate
-    const clear = o.clearGroup && (a.p.region === REGION.CLEAR || b.p.region === REGION.CLEAR) ? 1 : 0;
+    const clear =
+      o.clearGroup && (a.p.region === REGION.CLEAR || b.p.region === REGION.CLEAR) ? 1 : 0;
     for (let s = 0; s < S; s++) {
       const i0 = base[k]! + s;
       const i1 = base[k + 1]! + s;
@@ -260,7 +268,14 @@ export function roundedBox(m: MeshData, w: number, h: number, d: number, o: Roun
         if (o.deform) o.deform(q, n, face);
         const fu = (cu[i]! + half[iu]!) / (2 * half[iu]!);
         const fv = (cv[j]! + half[iv]!) / (2 * half[iv]!);
-        vert(m, q, n, rect[0] + (rect[2] - rect[0]) * fu, rect[1] + (rect[3] - rect[1]) * fv, region);
+        vert(
+          m,
+          q,
+          n,
+          rect[0] + (rect[2] - rect[0]) * fu,
+          rect[1] + (rect[3] - rect[1]) * fv,
+          region,
+        );
       }
     }
     const cols = cu.length;
@@ -299,7 +314,11 @@ export function recomputeNormals(m: MeshData, weldEps = 1e-5): void {
       const pc = p(c);
       const e1 = [pb[0]! - pa[0]!, pb[1]! - pa[1]!, pb[2]! - pa[2]!];
       const e2 = [pc[0]! - pa[0]!, pc[1]! - pa[1]!, pc[2]! - pa[2]!];
-      const fn = [e1[1]! * e2[2]! - e1[2]! * e2[1]!, e1[2]! * e2[0]! - e1[0]! * e2[2]!, e1[0]! * e2[1]! - e1[1]! * e2[0]!];
+      const fn = [
+        e1[1]! * e2[2]! - e1[2]! * e2[1]!,
+        e1[2]! * e2[0]! - e1[0]! * e2[2]!,
+        e1[0]! * e2[1]! - e1[1]! * e2[0]!,
+      ];
       for (const v of [a, b, c]) for (let k = 0; k < 3; k++) n[v * 3 + k]! += fn[k]!;
     }
   for (const g of groups.values()) {
@@ -311,7 +330,8 @@ export function recomputeNormals(m: MeshData, weldEps = 1e-5): void {
       const a = [n[i * 3]!, n[i * 3 + 1]!, n[i * 3 + 2]!];
       const la = Math.hypot(a[0]!, a[1]!, a[2]!) || 1;
       const ls = Math.hypot(s[0]!, s[1]!, s[2]!) || 1;
-      if ((a[0]! * s[0]! + a[1]! * s[1]! + a[2]! * s[2]!) / (la * ls) > 0.5) for (let k = 0; k < 3; k++) n[i * 3 + k] = s[k]!;
+      if ((a[0]! * s[0]! + a[1]! * s[1]! + a[2]! * s[2]!) / (la * ls) > 0.5)
+        for (let k = 0; k < 3; k++) n[i * 3 + k] = s[k]!;
     }
   }
   for (let i = 0; i < m.pos.length / 3; i++) {

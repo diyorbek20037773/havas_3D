@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
-import { brand, neutral } from '../config/brand';
+import { brand, departmentColors, neutral } from '../config/brand';
 import { lang, t } from '../i18n';
 import { departmentAt, makeView } from '../nav/mapmath';
 import { footprints } from '../nav/grid';
@@ -52,7 +52,7 @@ function draw(canvas: HTMLCanvasElement, w: NavWorld, { full }: DrawOpts): void 
       r.department && hi.has(r.department)
         ? brand.yellow
         : r.department
-          ? neutral.grey300
+          ? (departmentColors[r.department] ?? neutral.grey300)
           : neutral.grey500;
     ctx.fillRect(px, py, rw, rh);
   }
@@ -121,6 +121,87 @@ function draw(canvas: HTMLCanvasElement, w: NavWorld, { full }: DrawOpts): void 
   ctx.restore();
 }
 
+const ROUND_RADIUS_M = 9; // metres from the player to the rim
+
+/** Circular minimap centred on the player (north up) with department colour blocks. */
+function drawRound(canvas: HTMLCanvasElement, w: NavWorld): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const S = canvas.width;
+  const scale = S / (2 * ROUND_RADIUS_M);
+  const ps = pose.value;
+  const toPx = (x: number, z: number): [number, number] => [
+    (x - ps.x) * scale + S / 2,
+    (z - ps.z) * scale + S / 2,
+  ];
+  const { hall } = w.layout;
+  const hi = new Set(highlightedIds.value.map((id) => departmentOf(id)));
+
+  ctx.clearRect(0, 0, S, S);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = neutral.grey700;
+  ctx.fillRect(0, 0, S, S);
+  const [x0, y0] = toPx(-hall.width / 2, -hall.depth / 2);
+  ctx.fillStyle = neutral.grey100;
+  ctx.fillRect(x0, y0, hall.width * scale, hall.depth * scale);
+
+  for (const r of footprints(w.layout)) {
+    const [px, py] = toPx(r.x0, r.z0);
+    ctx.fillStyle =
+      r.department && hi.has(r.department)
+        ? brand.yellow
+        : r.department
+          ? (departmentColors[r.department] ?? neutral.grey300)
+          : neutral.grey500;
+    ctx.fillRect(px, py, (r.x1 - r.x0) * scale, (r.z1 - r.z0) * scale);
+  }
+
+  const np = navPath.value;
+  if (np) {
+    ctx.strokeStyle = brand.orange;
+    ctx.lineWidth = 5;
+    ctx.setLineDash([12, 8]);
+    ctx.beginPath();
+    np.points.forEach((p, i) => {
+      const [px, py] = toPx(p[0], p[1]);
+      if (i) ctx.lineTo(px, py);
+      else ctx.moveTo(px, py);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  for (const p of markerPoints(w, highlightedIds.value)) {
+    const [px, py] = toPx(p[0], p[1]);
+    ctx.beginPath();
+    ctx.arc(px, py, 7, 0, Math.PI * 2);
+    ctx.fillStyle = brand.yellow;
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = neutral.grey900;
+    ctx.stroke();
+  }
+
+  // player arrow at the centre, pointing along the heading
+  const ang = Math.atan2(-Math.cos(ps.yaw), -Math.sin(ps.yaw));
+  ctx.translate(S / 2, S / 2);
+  ctx.rotate(ang);
+  ctx.beginPath();
+  ctx.moveTo(15, 0);
+  ctx.lineTo(-10, 10);
+  ctx.lineTo(-5, 0);
+  ctx.lineTo(-10, -10);
+  ctx.closePath();
+  ctx.fillStyle = brand.green;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#fff';
+  ctx.stroke();
+  ctx.restore();
+}
+
 /** Small corner map; opens the full-screen map. */
 export function MiniMap() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -131,7 +212,7 @@ export function MiniMap() {
   void highlightedIds.value;
   void lang.value;
   useEffect(() => {
-    if (w && ref.current) draw(ref.current, w, { full: false });
+    if (w && ref.current) drawRound(ref.current, w);
   });
   return (
     <button
@@ -141,7 +222,8 @@ export function MiniMap() {
       aria-label={t('map.open')}
       onClick={() => openPanel('map')}
     >
-      <canvas ref={ref} width={320} height={220} />
+      <canvas ref={ref} width={224} height={224} />
+      <span class="chip">M</span>
     </button>
   );
 }

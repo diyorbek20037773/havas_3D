@@ -110,7 +110,10 @@ export async function fetchStoreManifest(): Promise<StoreManifest | null> {
   }
 }
 
-export async function loadBakedStore(manifest: StoreManifest, onProgress?: (f: number) => void): Promise<BakedStore> {
+export async function loadBakedStore(
+  manifest: StoreManifest,
+  onProgress?: (f: number) => void,
+): Promise<BakedStore> {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   const atlasNames = Object.keys(manifest.lightmaps);
@@ -139,8 +142,14 @@ export async function loadBakedStore(manifest: StoreManifest, onProgress?: (f: n
     });
     for (const mesh of all) {
       const extras = (mesh.userData ?? {}) as { havas_lightmap?: string; havas_material?: string };
-      const atlas = extras.havas_lightmap || (mesh.parent?.userData as { havas_lightmap?: string } | undefined)?.havas_lightmap || '';
-      const key = extras.havas_material ?? (mesh.parent?.userData as { havas_material?: string } | undefined)?.havas_material ?? '';
+      const atlas =
+        extras.havas_lightmap ||
+        (mesh.parent?.userData as { havas_lightmap?: string } | undefined)?.havas_lightmap ||
+        '';
+      const key =
+        extras.havas_material ??
+        (mesh.parent?.userData as { havas_material?: string } | undefined)?.havas_material ??
+        '';
       const src = mesh.material as MeshStandardMaterial;
       if (atlas && lmByAtlas.has(atlas) && mesh.geometry.getAttribute('uv1')) {
         const m = toBaked(src);
@@ -153,7 +162,11 @@ export async function loadBakedStore(manifest: StoreManifest, onProgress?: (f: n
         baked.set(atlas, list);
       } else if (key === 'glass' || key === 'acrylic') {
         // cheap glass: tinted, glossy, thin; no transmission pass (WebGPU cost) and no depth write
-        const m = new MeshStandardNodeMaterial({ color: new Color('#eef3f1'), roughness: 0.04, metalness: 0 });
+        const m = new MeshStandardNodeMaterial({
+          color: new Color('#eef3f1'),
+          roughness: 0.04,
+          metalness: 0,
+        });
         m.transparent = true;
         m.opacity = key === 'glass' ? 0.1 : 0.18;
         m.depthWrite = false;
@@ -207,7 +220,10 @@ export async function loadBakedStore(manifest: StoreManifest, onProgress?: (f: n
 }
 
 /** The Blender HDR of this store (equirect) prefiltered to a PMREM. */
-export async function loadStoreEnvironment(renderer: WebGPURenderer, manifest: StoreManifest): Promise<Texture | null> {
+export async function loadStoreEnvironment(
+  renderer: WebGPURenderer,
+  manifest: StoreManifest,
+): Promise<Texture | null> {
   if (!manifest.env) return null;
   const hdr = await new HDRLoader().loadAsync(STORE_BASE + manifest.env.file);
   const pmrem = new PMREMGenerator(renderer);

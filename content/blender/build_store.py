@@ -92,6 +92,12 @@ def get_font():
     return _font or None
 
 
+def text_resolution(h: float) -> int:
+    """Curve segments per glyph span: fine print (price boxes, banner small text) does not need smooth
+    curves at its on-screen size; big lettering keeps them (store_model.part_tris mirrors this)."""
+    return 1 if h < 0.04 else 2 if h < 0.1 else 3 if h < 0.2 else 4
+
+
 def add_text(bm, part):
     cu = bpy.data.curves.new("tmp_text", type="FONT")
     cu.body = part["text"]
@@ -102,7 +108,7 @@ def add_text(bm, part):
     cu.align_x = "CENTER"
     cu.align_y = "CENTER"
     cu.extrude = part["extrude"] / 2
-    cu.resolution_u = 4
+    cu.resolution_u = text_resolution(part["height"])
     ob = bpy.data.objects.new("tmp_text", cu)
     bpy.context.scene.collection.objects.link(ob)
     bpy.context.view_layer.update()

@@ -106,6 +106,13 @@ export function footprints(l: StoreLayout): Rect[] {
   for (const k of [...l.baskets.stacks, ...l.baskets.loose]) {
     out.push(centred(k.pos, l.baskets.size[0], l.baskets.size[2], k.yaw, 'basket'));
   }
+
+  // Floor promo pallets and bins.
+  for (const p of l.pallets ?? []) out.push(centred(p.pos, 1.24, 0.84, p.yaw ?? 0, 'pallet'));
+  for (const b of l.promoBins ?? []) {
+    const [w, d] = b.size ?? [0.8, 0.6];
+    out.push(centred(b.pos, w + 0.04, d + 0.04, b.yaw ?? 0, 'promo_bin'));
+  }
   return out;
 }
 

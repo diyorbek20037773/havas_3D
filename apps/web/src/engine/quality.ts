@@ -28,8 +28,22 @@ export interface TierSpec {
 
 export const TIERS: Record<Tier, TierSpec> = {
   low: { pixelRatio: () => 1, ssr: false, ao: false, aa: 'fxaa', bloom: false, density: 0.7 },
-  medium: { pixelRatio: (d) => Math.min(d, 1.5), ssr: { scale: 0.5 }, ao: false, aa: 'smaa', bloom: true, density: 1 },
-  high: { pixelRatio: (d) => Math.min(d, 2), ssr: { scale: 0.5 }, ao: true, aa: 'traa', bloom: true, density: 1 },
+  medium: {
+    pixelRatio: (d) => Math.min(d, 1.5),
+    ssr: { scale: 0.5 },
+    ao: false,
+    aa: 'smaa',
+    bloom: true,
+    density: 1,
+  },
+  high: {
+    pixelRatio: (d) => Math.min(d, 2),
+    ssr: { scale: 0.5 },
+    ao: true,
+    aa: 'traa',
+    bloom: true,
+    density: 1,
+  },
 };
 
 export function parseQuality(search: string): Tier | null {
@@ -39,7 +53,10 @@ export function parseQuality(search: string): Tier | null {
 
 const forced = typeof location !== 'undefined' ? parseQuality(location.search) : null;
 const touch =
-  typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && typeof screen !== 'undefined' && Math.min(screen.width, screen.height) < 900;
+  typeof navigator !== 'undefined' &&
+  navigator.maxTouchPoints > 0 &&
+  typeof screen !== 'undefined' &&
+  Math.min(screen.width, screen.height) < 900;
 
 /** Current tier; the engine loop and the product layer react to it. */
 export const qualityTier = signal<Tier>(forced ?? (touch ? 'medium' : 'high'));

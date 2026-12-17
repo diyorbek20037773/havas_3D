@@ -33,7 +33,11 @@ export const hex = (h: string): RGB => {
   return [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16)];
 };
 const css = (c: RGB, a = 1): string => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
-const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const mix = (a: RGB, b: RGB, t: number): RGB => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+  a[2] + (b[2] - a[2]) * t,
+];
 const luma = (c: RGB): number => (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
 const WHITE: RGB = [246, 245, 241];
 const INK: RGB = [28, 28, 30];
@@ -52,7 +56,14 @@ export function rngFor(id: string): () => number {
 // ------------------------------------------------------------------------------------------------
 // text helpers
 
-function fitFont(ctx: Ctx, text: string, fam: string, maxW: number, maxH: number, spacing = 0): number {
+function fitFont(
+  ctx: Ctx,
+  text: string,
+  fam: string,
+  maxW: number,
+  maxH: number,
+  spacing = 0,
+): number {
   let px = maxH;
   ctx.font = F(px, fam);
   const w = ctx.measureText(text).width + spacing * px * text.length;
@@ -60,7 +71,17 @@ function fitFont(ctx: Ctx, text: string, fam: string, maxW: number, maxH: number
   return Math.max(1, px);
 }
 
-function text(ctx: Ctx, s: string, x: number, y: number, px: number, fam: string, color: string, align: CanvasTextAlign = 'left', base: CanvasTextBaseline = 'alphabetic'): void {
+function text(
+  ctx: Ctx,
+  s: string,
+  x: number,
+  y: number,
+  px: number,
+  fam: string,
+  color: string,
+  align: CanvasTextAlign = 'left',
+  base: CanvasTextBaseline = 'alphabetic',
+): void {
   ctx.font = F(px, fam);
   ctx.fillStyle = color;
   ctx.textAlign = align;
@@ -69,7 +90,17 @@ function text(ctx: Ctx, s: string, x: number, y: number, px: number, fam: string
 }
 
 /** Paragraph of small print, wrapped to width; returns the y after the last line. */
-function para(ctx: Ctx, s: string, x: number, y: number, w: number, px: number, color: string, maxY: number, fam: string = FONTS.sans): number {
+function para(
+  ctx: Ctx,
+  s: string,
+  x: number,
+  y: number,
+  w: number,
+  px: number,
+  color: string,
+  maxY: number,
+  fam: string = FONTS.sans,
+): number {
   ctx.font = F(px, fam);
   ctx.fillStyle = color;
   ctx.textAlign = 'left';
@@ -96,14 +127,21 @@ function para(ctx: Ctx, s: string, x: number, y: number, w: number, px: number, 
 // content per category (demo microcopy, uz)
 
 const INGREDIENTS: Record<string, string> = {
-  dairy: "Tarkibi: normallashtirilgan sigir suti, sut achitqi. GMO saqlamaydi. Saqlash sharoiti: +2...+6 °C haroratda. Ochilgandan so'ng 48 soat ichida iste'mol qiling.",
-  drinks: "Tarkibi: tayyorlangan ichimlik suvi, meva sharbati konsentrati, shakar, limon kislotasi (E330), tabiiy aromatizator. Salqin joyda saqlang.",
-  grocery: "Tarkibi: 100% tabiiy mahsulot. Quruq, salqin joyda, +25 °C dan yuqori bo'lmagan haroratda va havo namligi 70% dan oshmagan sharoitda saqlang.",
-  sweets: "Tarkibi: shakar, bug'doy uni, o'simlik yog'i, kakao kukuni, sut kukuni, emulgator (soya lesitini), tuz, aromatizator. Tarkibida gluten bor.",
-  'tea-coffee': "Tarkibi: 100% tabiiy mahsulot. Tayyorlash usuli: 200 ml qaynoq suvga 1 paket yoki 2 g mahsulot soling, 3-5 daqiqa damlang.",
-  household: "Tarkibi: 5-15% anion SFM, <5% noion SFM, fosfonatlar, ferment, xushbo'ylantiruvchi. Bolalar qo'li yetmaydigan joyda saqlang. Ko'zga tushsa, suv bilan yuving.",
+  dairy:
+    "Tarkibi: normallashtirilgan sigir suti, sut achitqi. GMO saqlamaydi. Saqlash sharoiti: +2...+6 °C haroratda. Ochilgandan so'ng 48 soat ichida iste'mol qiling.",
+  drinks:
+    'Tarkibi: tayyorlangan ichimlik suvi, meva sharbati konsentrati, shakar, limon kislotasi (E330), tabiiy aromatizator. Salqin joyda saqlang.',
+  grocery:
+    "Tarkibi: 100% tabiiy mahsulot. Quruq, salqin joyda, +25 °C dan yuqori bo'lmagan haroratda va havo namligi 70% dan oshmagan sharoitda saqlang.",
+  sweets:
+    "Tarkibi: shakar, bug'doy uni, o'simlik yog'i, kakao kukuni, sut kukuni, emulgator (soya lesitini), tuz, aromatizator. Tarkibida gluten bor.",
+  'tea-coffee':
+    'Tarkibi: 100% tabiiy mahsulot. Tayyorlash usuli: 200 ml qaynoq suvga 1 paket yoki 2 g mahsulot soling, 3-5 daqiqa damlang.',
+  household:
+    "Tarkibi: 5-15% anion SFM, <5% noion SFM, fosfonatlar, ferment, xushbo'ylantiruvchi. Bolalar qo'li yetmaydigan joyda saqlang. Ko'zga tushsa, suv bilan yuving.",
   meat: "Tarkibi: go'sht, tuz, ziravorlar. Saqlash sharoiti: 0...+4 °C haroratda. Iste'mol qilishdan oldin termik ishlov bering.",
-  bakery: "Tarkibi: bug'doy uni, suv, xamirturush, tuz, shakar, o'simlik yog'i. Quruq joyda saqlang.",
+  bakery:
+    "Tarkibi: bug'doy uni, suv, xamirturush, tuz, shakar, o'simlik yog'i. Quruq joyda saqlang.",
   produce: '',
 };
 const NUTR: [string, string][] = [
@@ -114,7 +152,9 @@ const NUTR: [string, string][] = [
 ];
 
 function netAmount(p: CatalogProduct): string {
-  const m = /(\d+(?:[.,]\d+)?\s?(?:l|ml|g|kg|dona|paket|rulon))\b/i.exec(`${p.name.uz} ${p.label.sub}`);
+  const m = /(\d+(?:[.,]\d+)?\s?(?:l|ml|g|kg|dona|paket|rulon))\b/i.exec(
+    `${p.name.uz} ${p.label.sub}`,
+  );
   return m ? m[1]!.replace('.', ',') : p.label.sub;
 }
 
@@ -125,7 +165,10 @@ let grainCanvas: OffscreenCanvas | HTMLCanvasElement | null = null;
 function grain(): OffscreenCanvas | HTMLCanvasElement {
   if (grainCanvas) return grainCanvas;
   const N = 128;
-  const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(N, N) : Object.assign(document.createElement('canvas'), { width: N, height: N });
+  const c =
+    typeof OffscreenCanvas !== 'undefined'
+      ? new OffscreenCanvas(N, N)
+      : Object.assign(document.createElement('canvas'), { width: N, height: N });
   const g = c.getContext('2d') as Ctx;
   const img = g.createImageData(N, N);
   let s = 12345;
@@ -197,7 +240,12 @@ export function barcode(ctx: Ctx, id: string, x: number, y: number, w: number, h
   for (let i = 0; i < 95; i++) {
     if (mods[i] !== '1') continue;
     const guard = i < 3 || (i >= 45 && i < 50) || i >= 92;
-    ctx.fillRect(x + (qz + i) * mw, y + h * 0.05, mw * 1.02, h * 0.95 - (guard ? digitH * 0.5 : digitH));
+    ctx.fillRect(
+      x + (qz + i) * mw,
+      y + h * 0.05,
+      mw * 1.02,
+      h * 0.95 - (guard ? digitH * 0.5 : digitH),
+    );
   }
   if (digitH >= 3) {
     ctx.font = F(digitH, FONTS.sans);
@@ -209,7 +257,15 @@ export function barcode(ctx: Ctx, id: string, x: number, y: number, w: number, h
   }
 }
 
-function brandMark(ctx: Ctx, p: CatalogProduct, cx: number, cy: number, w: number, fg: RGB, onDark: boolean): void {
+function brandMark(
+  ctx: Ctx,
+  p: CatalogProduct,
+  cx: number,
+  cy: number,
+  w: number,
+  fg: RGB,
+  onDark: boolean,
+): void {
   const b = p.label.brand;
   if (!b) return;
   const px = fitFont(ctx, b, FONTS.serif, w, w * 0.16);
@@ -250,7 +306,14 @@ function device(ctx: Ctx, p: CatalogProduct, r: Rect, fg: RGB, bg: RGB, rnd: () 
     const amp = r.h * (0.04 + rnd() * 0.04);
     ctx.beginPath();
     ctx.moveTo(r.x, lowY + amp);
-    ctx.bezierCurveTo(r.x + r.w * 0.35, lowY - amp, r.x + r.w * 0.65, lowY + amp * 2, r.x + r.w, lowY - amp * 0.5);
+    ctx.bezierCurveTo(
+      r.x + r.w * 0.35,
+      lowY - amp,
+      r.x + r.w * 0.65,
+      lowY + amp * 2,
+      r.x + r.w,
+      lowY - amp * 0.5,
+    );
     ctx.lineTo(r.x + r.w, r.y + r.h);
     ctx.lineTo(r.x, r.y + r.h);
     ctx.closePath();
@@ -260,7 +323,14 @@ function device(ctx: Ctx, p: CatalogProduct, r: Rect, fg: RGB, bg: RGB, rnd: () 
     ctx.lineWidth = Math.max(0.6, r.h * 0.006);
     ctx.beginPath();
     ctx.moveTo(r.x, lowY + amp - r.h * 0.025);
-    ctx.bezierCurveTo(r.x + r.w * 0.35, lowY - amp - r.h * 0.025, r.x + r.w * 0.65, lowY + amp * 2 - r.h * 0.025, r.x + r.w, lowY - amp * 0.5 - r.h * 0.025);
+    ctx.bezierCurveTo(
+      r.x + r.w * 0.35,
+      lowY - amp - r.h * 0.025,
+      r.x + r.w * 0.65,
+      lowY + amp * 2 - r.h * 0.025,
+      r.x + r.w,
+      lowY - amp * 0.5 - r.h * 0.025,
+    );
     ctx.stroke();
   }
   // category motif in the upper-middle area, low contrast
@@ -291,7 +361,15 @@ function device(ctx: Ctx, p: CatalogProduct, r: Rect, fg: RGB, bg: RGB, rnd: () 
       const a = rnd() * Math.PI * 2;
       const d = Math.sqrt(rnd()) * R * 1.2;
       ctx.beginPath();
-      ctx.ellipse(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.6, R * 0.09, R * 0.05, rnd() * 3, 0, Math.PI * 2);
+      ctx.ellipse(
+        cx + Math.cos(a) * d,
+        cy + Math.sin(a) * d * 0.6,
+        R * 0.09,
+        R * 0.05,
+        rnd() * 3,
+        0,
+        Math.PI * 2,
+      );
       ctx.fill();
     }
   } else if (cat === 'household') {
@@ -332,24 +410,76 @@ export function drawFront(ctx: Ctx, r: Rect, p: CatalogProduct, rnd: () => numbe
   text(ctx, title, r.x + r.w / 2, ty, tpx, FONTS.narrow, titleCol, 'center');
   // sub line (fat %, flavour) under the title
   const spx = fitFont(ctx, p.label.sub, FONTS.bold, inner * 0.8, tpx * 0.42);
-  text(ctx, p.label.sub, r.x + r.w / 2, ty + spx * 1.35, spx, FONTS.bold, dark ? css(WHITE, 0.85) : css(mix(fg, INK, 0.4)), 'center');
+  text(
+    ctx,
+    p.label.sub,
+    r.x + r.w / 2,
+    ty + spx * 1.35,
+    spx,
+    FONTS.bold,
+    dark ? css(WHITE, 0.85) : css(mix(fg, INK, 0.4)),
+    'center',
+  );
   // russian name, small
   const rpx = fitFont(ctx, p.name.ru, FONTS.sans, inner, tpx * 0.24);
-  text(ctx, p.name.ru, r.x + r.w / 2, ty + spx * 1.35 + rpx * 1.7, rpx, FONTS.sans, dark ? css(WHITE, 0.7) : css(INK, 0.65), 'center');
+  text(
+    ctx,
+    p.name.ru,
+    r.x + r.w / 2,
+    ty + spx * 1.35 + rpx * 1.7,
+    rpx,
+    FONTS.sans,
+    dark ? css(WHITE, 0.7) : css(INK, 0.65),
+    'center',
+  );
   // net amount, bottom right, on the band
   const amt = netAmount(p);
   const apx = fitFont(ctx, amt, FONTS.bold, inner * 0.45, r.h * (portrait ? 0.07 : 0.12));
   const onBand = p.label.style !== 'premium';
-  text(ctx, amt, r.x + r.w - pad, r.y + r.h - pad * 0.9, apx, FONTS.bold, onBand ? css(WHITE, 0.95) : css(fg), 'right');
+  text(
+    ctx,
+    amt,
+    r.x + r.w - pad,
+    r.y + r.h - pad * 0.9,
+    apx,
+    FONTS.bold,
+    onBand ? css(WHITE, 0.95) : css(fg),
+    'right',
+  );
   // small claims, bottom left
-  const claim = p.category === 'dairy' ? 'Tabiiy' : p.category === 'household' ? 'Samarali' : "Sifat kafolati";
+  const claim =
+    p.category === 'dairy' ? 'Tabiiy' : p.category === 'household' ? 'Samarali' : 'Sifat kafolati';
   const cpx = Math.max(2, apx * 0.42);
-  text(ctx, claim, r.x + pad, r.y + r.h - pad * 0.9, cpx, FONTS.bold, onBand ? css(WHITE, 0.85) : css(fg, 0.85), 'left');
-  texture(ctx, r, p.material === 'paper' || p.material === 'carton' ? (p.material === 'paper' ? 'paper' : 'carton') : 'film', rnd);
+  text(
+    ctx,
+    claim,
+    r.x + pad,
+    r.y + r.h - pad * 0.9,
+    cpx,
+    FONTS.bold,
+    onBand ? css(WHITE, 0.85) : css(fg, 0.85),
+    'left',
+  );
+  texture(
+    ctx,
+    r,
+    p.material === 'paper' || p.material === 'carton'
+      ? p.material === 'paper'
+        ? 'paper'
+        : 'carton'
+      : 'film',
+    rnd,
+  );
 }
 
 /** Information panel: ingredients, nutrition table, barcode, manufacturer, batch print. */
-export function drawBack(ctx: Ctx, r: Rect, p: CatalogProduct, rnd: () => number, withBarcode = true): void {
+export function drawBack(
+  ctx: Ctx,
+  r: Rect,
+  p: CatalogProduct,
+  rnd: () => number,
+  withBarcode = true,
+): void {
   const bg = hex(p.label.bg);
   const fg = hex(p.label.fg);
   bgFill(ctx, r, bg);
@@ -364,7 +494,16 @@ export function drawBack(ctx: Ctx, r: Rect, p: CatalogProduct, rnd: () => number
   text(ctx, p.label.title, r.x + pad, r.y + r.h * 0.065, hp, FONTS.narrow, css(WHITE, 0.95));
   const px = Math.max(2.2, Math.min(r.w, r.h) * 0.045);
   let y = r.y + r.h * 0.11;
-  y = para(ctx, INGREDIENTS[p.category] ?? INGREDIENTS.grocery!, r.x + pad, y, w, px, ink, r.y + r.h * 0.45);
+  y = para(
+    ctx,
+    INGREDIENTS[p.category] ?? INGREDIENTS.grocery!,
+    r.x + pad,
+    y,
+    w,
+    px,
+    ink,
+    r.y + r.h * 0.45,
+  );
   // nutrition table
   y += px * 0.6;
   ctx.strokeStyle = ink;
@@ -377,12 +516,31 @@ export function drawBack(ctx: Ctx, r: Rect, p: CatalogProduct, rnd: () => number
     ctx.moveTo(r.x + pad, yy);
     ctx.lineTo(r.x + pad + w, yy);
     ctx.stroke();
-    const v = i === 0 ? String(40 + Math.floor(rnd() * 480)) : (rnd() * 30).toFixed(1).replace('.', ',');
+    const v =
+      i === 0 ? String(40 + Math.floor(rnd() * 480)) : (rnd() * 30).toFixed(1).replace('.', ',');
     text(ctx, NUTR[i]![0], r.x + pad + px * 0.4, yy + px * 1.05, px, FONTS.sans, ink);
-    text(ctx, `${v} ${NUTR[i]![1]}`, r.x + pad + w - px * 0.4, yy + px * 1.05, px, FONTS.sans, ink, 'right');
+    text(
+      ctx,
+      `${v} ${NUTR[i]![1]}`,
+      r.x + pad + w - px * 0.4,
+      yy + px * 1.05,
+      px,
+      FONTS.sans,
+      ink,
+      'right',
+    );
   }
   y += px * 1.3 * (NUTR.length + 1) + px * 0.8;
-  para(ctx, `Ishlab chiqaruvchi: "${p.label.brand ?? 'Demo'}" MChJ, Toshkent sh., O'zbekiston. Ishonch telefoni: +998 71 200-00-00`, r.x + pad, y, w, px * 0.85, ink, r.y + r.h * 0.78);
+  para(
+    ctx,
+    `Ishlab chiqaruvchi: "${p.label.brand ?? 'Demo'}" MChJ, Toshkent sh., O'zbekiston. Ishonch telefoni: +998 71 200-00-00`,
+    r.x + pad,
+    y,
+    w,
+    px * 0.85,
+    ink,
+    r.y + r.h * 0.78,
+  );
   if (withBarcode) {
     const bw = Math.min(w * 0.75, r.h * 0.3);
     const bh = bw * 0.55;
@@ -400,12 +558,34 @@ export function drawBack(ctx: Ctx, r: Rect, p: CatalogProduct, rnd: () => number
     }
     ctx.closePath();
     ctx.stroke();
-    text(ctx, p.material === 'pet' ? '1' : p.material === 'hdpe' ? '2' : '5', rx, ry + rr * 0.35, rr * 0.8, FONTS.bold, ink, 'center');
+    text(
+      ctx,
+      p.material === 'pet' ? '1' : p.material === 'hdpe' ? '2' : '5',
+      rx,
+      ry + rr * 0.35,
+      rr * 0.8,
+      FONTS.bold,
+      ink,
+      'center',
+    );
   }
   // batch / date code in dot-matrix-like print
   const d = `${String(1 + Math.floor(rnd() * 28)).padStart(2, '0')}.12.26  L${1 + Math.floor(rnd() * 4)} ${String(Math.floor(rnd() * 24)).padStart(2, '0')}:${String(Math.floor(rnd() * 60)).padStart(2, '0')}`;
-  text(ctx, d, r.x + pad, r.y + r.h * 0.84, px * 0.9, FONTS.bold, dark ? css(WHITE, 0.7) : 'rgba(30,30,34,0.7)');
-  texture(ctx, r, p.material === 'paper' ? 'paper' : p.material === 'carton' ? 'carton' : 'film', rnd);
+  text(
+    ctx,
+    d,
+    r.x + pad,
+    r.y + r.h * 0.84,
+    px * 0.9,
+    FONTS.bold,
+    dark ? css(WHITE, 0.7) : 'rgba(30,30,34,0.7)',
+  );
+  texture(
+    ctx,
+    r,
+    p.material === 'paper' ? 'paper' : p.material === 'carton' ? 'carton' : 'film',
+    rnd,
+  );
 }
 
 /** Narrow side panel: vertical title + amount. */
@@ -419,9 +599,23 @@ export function drawSide(ctx: Ctx, r: Rect, p: CatalogProduct, rnd: () => number
   ctx.translate(r.x + r.w / 2, r.y + r.h * 0.4);
   ctx.rotate(-Math.PI / 2);
   const px = fitFont(ctx, p.label.title, FONTS.narrow, r.h * 0.6, r.w * 0.5);
-  text(ctx, p.label.title, 0, px * 0.35, px, FONTS.narrow, luma(bg) < 0.4 ? css(WHITE) : css(mix(fg, INK, 0.2)), 'center');
+  text(
+    ctx,
+    p.label.title,
+    0,
+    px * 0.35,
+    px,
+    FONTS.narrow,
+    luma(bg) < 0.4 ? css(WHITE) : css(mix(fg, INK, 0.2)),
+    'center',
+  );
   ctx.restore();
-  texture(ctx, r, p.material === 'paper' ? 'paper' : p.material === 'carton' ? 'carton' : 'film', rnd);
+  texture(
+    ctx,
+    r,
+    p.material === 'paper' ? 'paper' : p.material === 'carton' ? 'carton' : 'film',
+    rnd,
+  );
 }
 
 /** Top/bottom flaps: plain print with a fold line and a batch code. */
@@ -439,7 +633,13 @@ export function drawFlap(ctx: Ctx, r: Rect, p: CatalogProduct, rnd: () => number
 // ------------------------------------------------------------------------------------------------
 // food surfaces (bread crust, tray content)
 
-export function drawCrust(ctx: Ctx, r: Rect, p: CatalogProduct, rnd: () => number, planar: boolean): void {
+export function drawCrust(
+  ctx: Ctx,
+  r: Rect,
+  p: CatalogProduct,
+  rnd: () => number,
+  planar: boolean,
+): void {
   const darkCrust = p.label.crust === 'dark';
   const base: RGB = darkCrust ? [92, 62, 42] : [186, 128, 64];
   const top: RGB = darkCrust ? [70, 45, 30] : [150, 92, 42];
@@ -466,7 +666,13 @@ export function drawCrust(ctx: Ctx, r: Rect, p: CatalogProduct, rnd: () => numbe
       for (let k = 0; k < n; k++) {
         const a = (k / n) * Math.PI * 2 + ring;
         ctx.beginPath();
-        ctx.arc(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, Math.max(0.6, R * 0.012), 0, Math.PI * 2);
+        ctx.arc(
+          cx + Math.cos(a) * rr,
+          cy + Math.sin(a) * rr,
+          Math.max(0.6, R * 0.012),
+          0,
+          Math.PI * 2,
+        );
         ctx.fill();
       }
     }
@@ -476,7 +682,15 @@ export function drawCrust(ctx: Ctx, r: Rect, p: CatalogProduct, rnd: () => numbe
       const d = R * (0.05 + Math.sqrt(rnd()) * 0.55);
       ctx.fillStyle = rnd() < 0.7 ? 'rgba(238,220,180,0.9)' : 'rgba(30,26,24,0.85)';
       ctx.beginPath();
-      ctx.ellipse(cx + Math.cos(a) * d, cy + Math.sin(a) * d, R * 0.014, R * 0.007, rnd() * 3, 0, Math.PI * 2);
+      ctx.ellipse(
+        cx + Math.cos(a) * d,
+        cy + Math.sin(a) * d,
+        R * 0.014,
+        R * 0.007,
+        rnd() * 3,
+        0,
+        Math.PI * 2,
+      );
       ctx.fill();
     }
   } else {
@@ -492,7 +706,15 @@ export function drawCrust(ctx: Ctx, r: Rect, p: CatalogProduct, rnd: () => numbe
     for (let i = 0; i < 60; i++) {
       ctx.fillStyle = css(rnd() < 0.5 ? mix(top, INK, 0.2) : pale, 0.18);
       ctx.beginPath();
-      ctx.ellipse(r.x + rnd() * r.w, r.y + rnd() * r.h, r.w * 0.05 * rnd() + 1, r.h * 0.03 * rnd() + 1, rnd() * 3, 0, Math.PI * 2);
+      ctx.ellipse(
+        r.x + rnd() * r.w,
+        r.y + rnd() * r.h,
+        r.w * 0.05 * rnd() + 1,
+        r.h * 0.03 * rnd() + 1,
+        rnd() * 3,
+        0,
+        Math.PI * 2,
+      );
       ctx.fill();
     }
   }
@@ -503,7 +725,10 @@ export function drawCrust(ctx: Ctx, r: Rect, p: CatalogProduct, rnd: () => numbe
   }
 }
 
-const MEAT: Record<string, { base: RGB; fat: RGB; kind: 'marbled' | 'fibre' | 'mince' | 'slices' | 'skin' }> = {
+const MEAT: Record<
+  string,
+  { base: RGB; fat: RGB; kind: 'marbled' | 'fibre' | 'mince' | 'slices' | 'skin' }
+> = {
   beef: { base: [132, 34, 36], fat: [232, 214, 196], kind: 'marbled' },
   lamb: { base: [150, 52, 52], fat: [236, 226, 210], kind: 'marbled' },
   chicken: { base: [226, 170, 150], fat: [240, 214, 190], kind: 'fibre' },
@@ -551,7 +776,15 @@ export function drawTrayTop(ctx: Ctx, r: Rect, p: CatalogProduct, rnd: () => num
       ctx.fillStyle = css(mix(m.base, m.fat, rnd() * 0.3));
       ctx.strokeStyle = css(mix(m.base, INK, 0.2), 0.6);
       ctx.beginPath();
-      ctx.ellipse(r.x + r.w * (0.25 + (i % 3) * 0.25), r.y + r.h * (0.35 + Math.floor(i / 3) * 0.3), r.w * 0.22, r.h * 0.22, rnd(), 0, Math.PI * 2);
+      ctx.ellipse(
+        r.x + r.w * (0.25 + (i % 3) * 0.25),
+        r.y + r.h * (0.35 + Math.floor(i / 3) * 0.3),
+        r.w * 0.22,
+        r.h * 0.22,
+        rnd(),
+        0,
+        Math.PI * 2,
+      );
       ctx.fill();
       ctx.stroke();
     }
@@ -576,7 +809,16 @@ export function drawTrayTop(ctx: Ctx, r: Rect, p: CatalogProduct, rnd: () => num
   text(ctx, p.label.title, sx + sw * 0.05, sy + sh * 0.18, tp, FONTS.narrow, '#fbfbf8');
   const bp = fitFont(ctx, p.label.sub, FONTS.bold, sw * 0.5, sh * 0.16);
   text(ctx, p.label.sub, sx + sw * 0.05, sy + sh * 0.45, bp, FONTS.bold, '#222');
-  para(ctx, 'Saqlash: 0...+4 °C. Qadoqlangan sana: 12.12.26', sx + sw * 0.05, sy + sh * 0.5, sw * 0.5, Math.max(2, sh * 0.07), '#333', sy + sh);
+  para(
+    ctx,
+    'Saqlash: 0...+4 °C. Qadoqlangan sana: 12.12.26',
+    sx + sw * 0.05,
+    sy + sh * 0.5,
+    sw * 0.5,
+    Math.max(2, sh * 0.07),
+    '#333',
+    sy + sh,
+  );
   if (sw * 0.42 > 12) barcode(ctx, p.id, sx + sw * 0.55, sy + sh * 0.35, sw * 0.42, sh * 0.55);
 }
 
@@ -604,7 +846,16 @@ export function drawPriceTag(
   const ppx = fitFont(ctx, ps, FONTS.narrow, r.w * 0.62, r.h * 0.42);
   text(ctx, ps, r.x + r.w - pad - r.w * 0.16, r.y + r.h * 0.84, ppx, FONTS.narrow, ink, 'right');
   text(ctx, "so'm", r.x + r.w - pad, r.y + r.h * 0.84, r.h * 0.12, FONTS.bold, ink, 'right');
-  text(ctx, `1 ${p.unit}`, r.x + r.w - pad, r.y + r.h * 0.6, r.h * 0.1, FONTS.sans, '#444', 'right');
+  text(
+    ctx,
+    `1 ${p.unit}`,
+    r.x + r.w - pad,
+    r.y + r.h * 0.6,
+    r.h * 0.1,
+    FONTS.sans,
+    '#444',
+    'right',
+  );
   if (promo) {
     const os = oldPrice.toLocaleString('ru-RU').replace(/\s/g, ' ');
     const opx = r.h * 0.16;

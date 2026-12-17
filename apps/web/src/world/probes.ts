@@ -8,7 +8,15 @@
  * so a pack under a shelf gets the dim shelf underside above it and the lit aisle in front of it.
  * Until probes are loaded (or on the blockout path) `probeWeight` is 0 and the nodes return black.
  */
-import { ClampToEdgeWrapping, Data3DTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat, Vector3 } from 'three/webgpu';
+import {
+  ClampToEdgeWrapping,
+  Data3DTexture,
+  DataUtils,
+  HalfFloatType,
+  LinearFilter,
+  RGBAFormat,
+  Vector3,
+} from 'three/webgpu';
 import { Fn, float, max, positionWorld, select, texture3D, uniform, vec3 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 
@@ -42,7 +50,12 @@ export const probeWeight = uniform(0);
 export const probeIrradiance = Fn(([nWorld]: [Node]) => {
   const n = nWorld as ReturnType<typeof vec3>;
   // texel-centre mapping: grid point i sits at (i + 0.5) / dims
-  const g = positionWorld.sub(gridOrigin).div(gridExtent).mul(gridDims.sub(1)).add(0.5).div(gridDims);
+  const g = positionWorld
+    .sub(gridOrigin)
+    .div(gridExtent)
+    .mul(gridDims.sub(1))
+    .add(0.5)
+    .div(gridDims);
   const s = (i: number) => faceTex[i]!.sample(g).rgb;
   const n2 = n.mul(n);
   const x = select(n.x.greaterThan(0), s(0), s(1)).mul(n2.x);
@@ -66,14 +79,21 @@ let loading: Promise<boolean> | null = null;
 export function loadProbes(base: string): Promise<boolean> {
   loading ??= (async () => {
     try {
-      const [metaRes, binRes] = await Promise.all([fetch(base + 'probes.json'), fetch(base + 'probes.bin')]);
+      const [metaRes, binRes] = await Promise.all([
+        fetch(base + 'probes.json'),
+        fetch(base + 'probes.bin'),
+      ]);
       if (!metaRes.ok || !binRes.ok) return false;
       const meta = (await metaRes.json()) as ProbeMeta;
       const buf = await binRes.arrayBuffer();
-      const half = meta.encoding === 'log8' ? decodeLog8(new Uint8Array(buf), meta.log2Range ?? [-12, 4]) : new Uint16Array(buf);
+      const half =
+        meta.encoding === 'log8'
+          ? decodeLog8(new Uint8Array(buf), meta.log2Range ?? [-12, 4])
+          : new Uint16Array(buf);
       const [nx, ny, nz] = meta.dims;
       const n = nx * ny * nz;
-      if (half.length !== n * 18) throw new Error(`probes.bin: ${half.length} values, expected ${n * 18}`);
+      if (half.length !== n * 18)
+        throw new Error(`probes.bin: ${half.length} values, expected ${n * 18}`);
       const ONE = 0x3c00; // float16 1.0
       for (let f = 0; f < 6; f++) {
         const data = new Uint16Array(n * 4);
@@ -97,10 +117,15 @@ export function loadProbes(base: string): Promise<boolean> {
       const ys = meta.ys;
       const sy = ys.length > 1 ? (ys[ys.length - 1]! - ys[0]!) / (ys.length - 1) : 1;
       gridOrigin.value.set(meta.origin[0], ys[0]!, meta.origin[2]);
-      gridExtent.value.set(meta.step[0] * Math.max(1, nx - 1), sy * Math.max(1, ny - 1), meta.step[2] * Math.max(1, nz - 1));
+      gridExtent.value.set(
+        meta.step[0] * Math.max(1, nx - 1),
+        sy * Math.max(1, ny - 1),
+        meta.step[2] * Math.max(1, nz - 1),
+      );
       gridDims.value.set(nx, ny, nz);
       probeWeight.value = 1;
-      if (new URLSearchParams(location.search).has('debug')) (window as unknown as { __havasProbes?: unknown }).__havasProbes = { probeWeight, meta };
+      if (new URLSearchParams(location.search).has('debug'))
+        (window as unknown as { __havasProbes?: unknown }).__havasProbes = { probeWeight, meta };
       return true;
     } catch (e) {
       console.warn('probes failed to load', e);

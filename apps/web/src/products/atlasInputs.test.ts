@@ -4,7 +4,8 @@ import type { PlanogramFile, ShelvesFile } from '../world/shelves';
 import { prepare } from './atlasInputs';
 import type { CatalogProduct, PromoLite } from './types';
 
-const read = (f: string): unknown => JSON.parse(readFileSync(new URL(`../../public/${f}`, import.meta.url), 'utf8'));
+const read = (f: string): unknown =>
+  JSON.parse(readFileSync(new URL(`../../public/${f}`, import.meta.url), 'utf8'));
 
 const catalog = read('data/catalog.json') as { products: CatalogProduct[] };
 const planogram = read('data/planogram.json') as PlanogramFile;
@@ -19,7 +20,11 @@ describe('baked label atlas', () => {
   });
 
   it('matches the current catalog, planogram and promos (else run `node content/run.mjs labels`)', () => {
-    const baked = read('assets/labels/atlas.json') as { inputsHash: string; entries: Record<string, unknown>; images: Record<string, string> };
+    const baked = read('assets/labels/atlas.json') as {
+      inputsHash: string;
+      entries: Record<string, unknown>;
+      images: Record<string, string>;
+    };
     expect(baked.inputsHash).toBe(prep.inputsHash);
     for (const p of prep.placed) expect(baked.entries[p.id], p.id).toBeTruthy();
     expect(baked.images['2048']).toBe('atlas-2048.webp');

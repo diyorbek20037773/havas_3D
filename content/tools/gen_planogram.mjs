@@ -120,6 +120,23 @@ for (const [d, list] of depts) {
   let bay = 0;
   for (const shelf of list) {
     bay++;
+    if (shelf.kind === 'pallet' || shelf.kind === 'promo_bin') {
+      // floor promo stacks: one product, every layer filled edge to edge (rows to the back)
+      const p = catalog.find((q) => q.id === shelf.product);
+      if (!p) {
+        console.warn(`${shelf.id}: unknown product ${shelf.product}`);
+        continue;
+      }
+      for (const lv of shelf.levels) {
+        const facings = Math.max(1, Math.floor((shelf.width + UNIT_GAP) / (p.size[0] + UNIT_GAP)));
+        const depth = Math.max(1, Math.floor((lv.depth + ROW_GAP) / (p.size[2] + ROW_GAP)));
+        const it = { productId: p.id, shelf: shelf.id, level: lv.level, slot: 1, facings, depth };
+        const st = STACKABLE[p.pack] ? Math.max(1, Math.min(STACKABLE[p.pack], Math.floor((lv.clearance - 0.01) / p.size[1]))) : 1;
+        if (st > 1) it.stack = st;
+        items.push(it);
+      }
+      continue;
+    }
     if (shelf.kind === 'produce_table') {
       const n = shelf.slots ?? 6;
       for (const lv of shelf.levels)
@@ -134,7 +151,7 @@ for (const [d, list] of depts) {
     for (const lv of shelf.levels) {
       let cands;
       if (d === 'produce') cands = loose.filter((p) => p.pack === 'bunch' || p.shape === 'cabbage' || p.shape === 'pepper' || p.shape === 'cucumber' || p.shape === 'eggplant' || p.shape === 'lemon');
-      else if (isEndcap && promo.length && shelf.id.startsWith('XF')) cands = [...promo, ...big];
+      else if (isEndcap && promo.length && shelf.id.startsWith('XF')) cands = [...promo, ...big, ...small.filter((p) => !promo.includes(p))];
       else if (lv.level === 1 && big.length) cands = [...big, ...small];
       else if (lv.level >= 4) cands = [...small, ...big];
       else cands = [...small, ...big];
